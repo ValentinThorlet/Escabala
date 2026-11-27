@@ -12,6 +12,7 @@ que funciona **sin internet** y comparte los datos entre los 3 dueños.
 | `db-local.js` | Modo prueba: guarda los datos solo en el celular |
 | `db-firebase.js` | Modo compartido: Firebase, offline y sincronización |
 | `firebase-config.js` | **Acá pegás los datos de tu proyecto de Firebase** |
+| `iconos.js` | Los íconos de la app (Lucide, licencia libre ISC) |
 | `sw.js` | Hace que la app abra sin internet |
 | `manifest.webmanifest`, `icons/` | Nombre e ícono al instalarla |
 | `vendor/` | Librerías de Firebase (no tocar) |
@@ -66,6 +67,17 @@ En este punto ya la podés abrir y probar en **MODO PRUEBA** (los datos quedan s
 - Cuando vuelve la señal se suben solas y pasa a **"✓ Sincronizado"**. Para eso hay que abrir la app con internet.
 - Si dos venden la **misma última unidad** sin señal, al sincronizar ese talle queda en negativo
   y la app muestra un aviso rojo en Stock para corregirlo. En ferias conviene que una sola persona maneje la venta.
+
+## Cómo actualizar la app cuando hay una versión nueva
+
+1. Descomprimí el zip nuevo en la PC.
+2. En GitHub, entrá al repositorio → **Add file → Upload files**.
+3. Arrastrá **todo el contenido** de la carpeta nueva (incluidas `icons` y `vendor`) y tocá **Commit changes**.
+   GitHub reemplaza los archivos que tienen el mismo nombre.
+   ⚠️ Si ya pegaste tus datos en `firebase-config.js`, **no subas el `firebase-config.js` vacío del zip nuevo**
+   (sacalo de la selección antes de arrastrar), o volvé a pegarle tus datos.
+4. Esperá 1–2 minutos. En el celular: abrí la app con internet, cerrala del todo y volvé a abrirla.
+   Con eso toma la versión nueva. Si el ícono sigue siendo el viejo, borrá la app de la pantalla y volvé a instalarla.
 
 ## Si cambiás algo del código
 

@@ -39,10 +39,10 @@ button { cursor: pointer; }
 .login .logo-grande { display: block; width: 200px; height: 200px; margin: 0 auto 10px; border-radius: 50%; }
 .marca span { color: var(--acento); font-weight: 600; }
 .top-der { display: flex; align-items: center; gap: 8px; }
-.estado { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel2); color: var(--suave); white-space: nowrap; }
+.estado { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel2); color: var(--suave); white-space: nowrap; }
 .estado.ok { background: var(--acento-osc); color: var(--acento); }
 .estado.off { background: #3a2a0a; color: var(--alerta); }
-.icono { background: none; border: 0; font-size: 22px; padding: 6px; color: var(--suave); }
+.icono { background: none; border: 0; padding: 6px; color: var(--suave); display: grid; place-items: center; }
 
 /* ---------- Pestañas inferiores ---------- */
 .tabs {
@@ -55,9 +55,9 @@ button { cursor: pointer; }
   background: none; border: 0; padding: 8px 0 10px; font-size: 12px; color: var(--suave);
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
-.tabs button span { font-size: 21px; filter: grayscale(1) opacity(.6); }
+.tabs button { position: relative; }
+.tabs .punto { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--acento); color: var(--sobre-acento); font-style: normal; font-size: 11px; font-weight: 800; min-width: 18px; height: 18px; border-radius: 99px; display: grid; place-items: center; padding: 0 5px; }
 .tabs button.activo { color: var(--acento); }
-.tabs button.activo span { filter: none; }
 
 /* ---------- Contenido ---------- */
 main { max-width: 640px; margin: 0 auto; padding: 16px; }
@@ -184,3 +184,103 @@ label.lbl { display: block; font-size: 13px; color: var(--suave); margin: 12px 0
 .login .marca { font-size: 30px; text-align: center; margin-bottom: 6px; }
 .login p { text-align: center; color: var(--suave); margin-bottom: 24px; }
 .error { color: var(--peligro); font-size: 14px; margin-top: 10px; min-height: 20px; }
+
+/* ================= v2: íconos, insignias, fotos, carrito, ordenar ================= */
+.ico { flex-shrink: 0; vertical-align: -0.2em; }
+.ico.suave { color: var(--suave); }
+.boton, .chip, .opcion, .volver { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.boton { display: flex; }
+.volver { justify-content: flex-start; }
+.chip { gap: 6px; }
+.boton.chico { padding: 10px 12px; font-size: 15px; }
+.boton.peligro.chico { margin-top: 8px; }
+
+.insignia {
+  display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 50%;
+  font-weight: 800; letter-spacing: -.5px; object-fit: cover; line-height: 1;
+  font-family: Georgia, "Times New Roman", serif;
+}
+img.insignia { background: var(--panel2); box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
+
+.lista-equipos { display: flex; flex-direction: column; gap: 10px; }
+.fila-equipo {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px 14px;
+}
+.fila-equipo:disabled { opacity: .35; }
+.fila-equipo:active { background: var(--panel2); }
+.fe-nombre { flex: 1; font-weight: 700; font-size: 17px; }
+.titulo-equipo { display: flex; align-items: center; gap: 10px; }
+.titulo-equipo h2 { margin: 4px 0; }
+
+.cabecera-equipo {
+  display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0;
+  margin: 22px 0 10px; color: var(--texto); font-weight: 800; font-size: 16px; text-align: left;
+}
+.cabecera-equipo .ce-nombre { flex: 1; }
+
+.herramientas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+.herramientas button {
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--suave);
+}
+.herramientas button .ico { color: var(--acento); }
+.herramientas button:active { background: var(--panel2); }
+
+.tarjeta-prod { display: flex; gap: 12px; align-items: flex-start; }
+.tp-cuerpo { flex: 1; min-width: 0; }
+.miniatura { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--panel2); }
+.miniatura.chica { width: 38px; height: 38px; border-radius: 8px; }
+.cabecera-prod { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.foto-grande { width: 84px; height: 84px; border-radius: 14px; object-fit: cover; }
+
+.foto-editor { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+.foto-editor img, .foto-vacia { width: 96px; height: 96px; border-radius: 14px; object-fit: cover; flex-shrink: 0; }
+.foto-vacia { border: 1.5px dashed var(--borde); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--suave); font-size: 12px; }
+.foto-editor > div { flex: 1; }
+.vista-insignia { display: grid; place-items: center; padding: 10px 0 4px; }
+.colores { display: flex; gap: 14px; }
+.colores label { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 8px 12px; color: var(--suave); }
+.colores input[type=color] { width: 44px; height: 32px; border: 0; padding: 0; background: none; border-radius: 6px; }
+
+/* Ordenar */
+.ordenable { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ord-item {
+  display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--borde);
+  border-radius: 12px; padding: 8px 6px 8px 12px; position: relative; user-select: none; -webkit-user-select: none;
+}
+.ord-texto { flex: 1; font-weight: 600; font-size: 15px; }
+.ord-mango { touch-action: none; padding: 8px 10px; color: var(--suave); cursor: grab; display: grid; place-items: center; }
+.ord-item.arrastrando { z-index: 5; background: var(--panel2); border-color: var(--acento); box-shadow: 0 10px 28px rgba(0,0,0,.45); }
+.ord-item.arrastrando .ord-mango { color: var(--acento); cursor: grabbing; }
+
+/* Carrito */
+.barra-carrito {
+  position: fixed; left: 12px; right: 12px; z-index: 11; bottom: calc(76px + var(--seguro-abajo));
+  max-width: 616px; margin: 0 auto;
+  background: var(--acento); color: var(--sobre-acento); border-radius: 16px; padding: 8px 8px 8px 16px;
+  display: flex; align-items: center; justify-content: space-between; box-shadow: 0 8px 26px rgba(0,0,0,.45);
+}
+.barra-carrito.oculto { display: none; }
+.bc-info { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.bc-cobrar { background: var(--sobre-acento); color: var(--acento); border: 0; border-radius: 12px; padding: 10px 14px; font-weight: 800; display: flex; align-items: center; gap: 4px; }
+body.con-carrito { padding-bottom: calc(140px + var(--seguro-abajo)); }
+.caja-items { background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 4px 12px; margin-bottom: 18px; }
+.item-carrito { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.item-carrito:last-child { border-bottom: 0; }
+.ic-cuerpo { flex: 1; min-width: 0; }
+.icono-btn { background: var(--panel2); border: 1px solid var(--borde); border-radius: 10px; width: 34px; height: 34px; display: grid; place-items: center; color: var(--suave); flex-shrink: 0; }
+.fila.linea { padding: 8px 0; border-bottom: 1px solid var(--borde); align-items: center; }
+.fila.linea span { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Toast con botón Deshacer */
+.toast { display: flex; align-items: center; gap: 12px; }
+.toast > span { display: inline-flex; align-items: center; gap: 8px; }
+.toast button { background: var(--sobre-acento); color: var(--acento); border: 0; border-radius: 9px; padding: 7px 11px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+body.con-carrito .toast { bottom: calc(150px + var(--seguro-abajo)); }
+.aviso { display: flex; gap: 8px; align-items: flex-start; }
+.aviso .ico { margin-top: 2px; }
+
+.opcion { flex-direction: column; gap: 4px; }
+.grilla .opcion small { display: block; }
+.foto-vacia.redonda { width: 110px; height: 110px; border-radius: 50%; }

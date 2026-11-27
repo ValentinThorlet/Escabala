@@ -1,6 +1,7 @@
 import { TALLES, MEDIOS_DE_PAGO } from "./datos.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { crearDbLocal } from "./db-local.js";
+import { icono } from "./iconos.js";
 
 // ============================================================
 //  ESTADO
@@ -9,56 +10,82 @@ const E = {
   db: null,
   productos: [],
   ventas: [],
+  equipos: [],          // datos extra de cada equipo: colores, imagen, orden
+  cierres: [],
   pendientes: false,
   cargado: false,
   tab: "vender",
-  venta: nuevaVenta(),
+  venta: nuevaVenta(),  // la camiseta que se está eligiendo
+  carrito: [],          // [{ key, productoId, talle, cantidad, precio }]
+  cobrando: false,
+  cobro: nuevoCobro(),
   filtroStock: "Todos",
   periodoVentas: "hoy",
   periodoReportes: "hoy",
   vendedor: leerLocal("escabala_vendedor") || "",
 };
 
-function nuevaVenta() {
-  return { equipo: null, productoId: null, talle: null, cantidad: 1, precio: null, medio: null, cliente: "" };
-}
+function nuevaVenta() { return { equipo: null, productoId: null, talle: null, cantidad: 1, precio: null }; }
+function nuevoCobro() { return { medio: null, cliente: "", tipoDesc: "ninguno", valorDesc: "" }; }
 
 // ============================================================
 //  AYUDAS
 // ============================================================
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const plata = (n) => "$" + Math.round(n || 0).toLocaleString("es-AR");
+const plata = (n) => (n < 0 ? "-" : "") + "$" + Math.round(Math.abs(n || 0)).toLocaleString("es-AR");
 const totalStock = (p) => TALLES.reduce((a, t) => a + (p.stock?.[t] || 0), 0);
 const disponible = (p) => TALLES.reduce((a, t) => a + Math.max(0, p.stock?.[t] || 0), 0);
+const tieneNegativo = (p) => TALLES.some((t) => (p.stock?.[t] || 0) < 0);
+const prod = (id) => E.productos.find((p) => p.id === id);
+const numero = (txt) => parseInt(String(txt).replace(/[^\d]/g, ""), 10);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const plural = (n, s, p = s + "s") => `${n} ${n === 1 ? s : p}`;
+
 // Título automático, con el mismo formato de la lista: "Boca TITULAR G5 IMPORTADA"
 const tituloAuto = (eq, mo, ve) => `${eq} ${(mo || "").toUpperCase()} ${(ve || "").toUpperCase()}`.replace(/\s+/g, " ").trim();
 // Si le pusieron un título propio se usa ese; si no, el automático
 const nombre = (p) => (p.titulo && p.titulo.trim()) || tituloAuto(p.equipo, p.modelo, p.version);
-const tieneNegativo = (p) => TALLES.some((t) => (p.stock?.[t] || 0) < 0);
+
 // ---- Costos y ganancia ----
 const pctSobreCosto = (precio, costo) => (costo > 0 ? Math.round(((precio - costo) / costo) * 100) : null);
 const fmtPct = (n) => `${n >= 0 ? "+" : ""}${n}%`;
 const redondearMil = (n) => Math.ceil(n / 1000) * 1000;
+const gananciaVenta = (v) => (v.costoUnitario > 0 ? v.total - v.costoUnitario * v.cantidad : null);
 function textoGanancia(precio, costo) {
   if (!(costo > 0)) return "Sin costo cargado";
   if (!(precio > 0)) return "";
   const g = precio - costo, pct = pctSobreCosto(precio, costo);
-  if (g < 0) return `<span style="color:var(--peligro)">⚠ Perdés ${plata(-g)} por camiseta (${pct}%)</span>`;
+  if (g < 0) return `<span style="color:var(--peligro)">Perdés ${plata(-g)} por camiseta (${pct}%)</span>`;
   return `Ganás <b style="color:var(--acento)">${plata(g)}</b> por camiseta · <b>+${pct}%</b> sobre el costo`;
 }
-const prod = (id) => E.productos.find((p) => p.id === id);
-const numero = (txt) => parseInt(String(txt).replace(/[^\d]/g, ""), 10);
 
 function leerLocal(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch {} }
 
+// ============================================================
+//  EQUIPOS: orden, colores, insignias
+// ============================================================
+const slug = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "equipo";
+const metaEquipo = (nombreEq) => E.equipos.find((e) => e.id === slug(nombreEq)) || null;
+
+// Imagen del equipo: solo aparece si ustedes la subieron (Stock → tocar el nombre del equipo)
+function insignia(nombreEq, tam = 34) {
+  const m = metaEquipo(nombreEq);
+  if (!m?.imagen) return "";
+  return `<img class="insignia" style="width:${tam}px;height:${tam}px" src="${m.imagen}" alt="">`;
+}
+
+function ordenEquipo(nombreEq) {
+  const m = metaEquipo(nombreEq);
+  if (m && Number.isFinite(m.orden)) return m.orden;
+  const primeros = E.productos.filter((p) => p.equipo === nombreEq).map((p) => p.orden ?? 999);
+  return 1000 + Math.min(999, ...primeros);
+}
 function ordenarProductos(lista) {
-  const ordenEq = [];
-  for (const p of lista) if (!ordenEq.includes(p.equipo)) ordenEq.push(p.equipo);
   return [...lista].sort((a, b) =>
-    (a.orden ?? 999) - (b.orden ?? 999) || ordenEq.indexOf(a.equipo) - ordenEq.indexOf(b.equipo) ||
-    nombre(a).localeCompare(nombre(b)));
+    ordenEquipo(a.equipo) - ordenEquipo(b.equipo) || a.equipo.localeCompare(b.equipo) ||
+    (a.orden ?? 999) - (b.orden ?? 999) || nombre(a).localeCompare(nombre(b)));
 }
 function equipos(lista = E.productos) {
   const r = [];
@@ -66,6 +93,9 @@ function equipos(lista = E.productos) {
   return r;
 }
 
+// ============================================================
+//  FECHAS
+// ============================================================
 function enPeriodo(v, periodo) {
   if (periodo === "todo") return true;
   const d = new Date(v.ts), h = new Date();
@@ -80,17 +110,25 @@ function fechaCorta(ts) {
   return hoy ? `Hoy ${hora}` : `${d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" })} ${hora}`;
 }
 
+// ============================================================
+//  AVISOS (toast) Y VENTANAS (modal)
+// ============================================================
 let toastTimer;
-function toast(msg) {
+function toast(msg, accion = null, ms = 2600) {
   const t = $("#toast");
-  t.textContent = msg; t.classList.remove("oculto");
+  t.innerHTML = `<span>${msg}</span>${accion ? `<button id="toast-acc">${icono("undo-2", 16)} ${esc(accion.texto)}</button>` : ""}`;
+  t.classList.remove("oculto");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add("oculto"), 2600);
+  if (accion) $("#toast-acc").onclick = () => { t.classList.add("oculto"); accion.fn(); };
+  toastTimer = setTimeout(() => t.classList.add("oculto"), accion ? 8000 : ms);
 }
+const ok = (msg) => `${icono("circle-check", 18)} ${msg}`;
 
 function abrirModal(html) {
+  $("#modal-caja").onclick = null;
   $("#modal-caja").innerHTML = html;
   $("#modal").classList.remove("oculto");
+  $("#modal-caja").scrollTop = 0;
 }
 function cerrarModal() { $("#modal").classList.add("oculto"); $("#modal-caja").innerHTML = ""; $("#modal-caja").onclick = null; }
 
@@ -106,34 +144,88 @@ function confirmar(titulo, texto, textoBoton, peligro = false) {
   });
 }
 
+// Achica una foto del celular para que ocupe poco (≈30–80 KB)
+function comprimirImagen(archivo, max = 480, cuadrada = false, calidad = 0.72) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (cuadrada) { const l = Math.min(sw, sh); sx = (sw - l) / 2; sy = (sh - l) / 2; sw = sh = l; }
+      const k = Math.min(1, max / Math.max(sw, sh));
+      const c = document.createElement("canvas");
+      c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+      c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", calidad));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("No se pudo leer la imagen")); };
+    img.src = url;
+  });
+}
+function elegirImagen(cb, opciones) {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    try { cb(await comprimirImagen(f, opciones.max, opciones.cuadrada)); }
+    catch (e) { toast("No se pudo cargar esa imagen"); }
+  };
+  inp.click();
+}
+
 // ============================================================
 //  ESTADO DE CONEXIÓN
 // ============================================================
 function pintarEstado() {
   const el = $("#estado");
-  const online = navigator.onLine;
-  if (E.db?.modo === "local") { el.className = "estado"; el.textContent = "Modo prueba"; return; }
-  if (!online) { el.className = "estado off"; el.textContent = E.pendientes ? "Sin señal · por subir" : "Sin señal"; return; }
-  if (E.pendientes) { el.className = "estado off"; el.textContent = "Subiendo…"; return; }
-  el.className = "estado ok"; el.textContent = "✓ Sincronizado";
+  if (E.db?.modo === "local") { el.className = "estado"; el.innerHTML = "Modo prueba"; return; }
+  if (!navigator.onLine) { el.className = "estado off"; el.innerHTML = `${icono("wifi-off", 14)} ${E.pendientes ? "Sin señal · por subir" : "Sin señal"}`; return; }
+  if (E.pendientes) { el.className = "estado off"; el.innerHTML = `${icono("refresh-cw", 14)} Subiendo…`; return; }
+  el.className = "estado ok"; el.innerHTML = `${icono("cloud-check", 14)} Sincronizado`;
 }
 window.addEventListener("online", pintarEstado);
 window.addEventListener("offline", pintarEstado);
 
 // ============================================================
+//  CARRITO
+// ============================================================
+const enCarrito = (id, talle) => E.carrito.filter((i) => i.productoId === id && i.talle === talle).reduce((a, i) => a + i.cantidad, 0);
+const libre = (p, t) => Math.max(0, (p.stock?.[t] || 0) - enCarrito(p.id, t));
+const libreTotal = (p) => TALLES.reduce((a, t) => a + libre(p, t), 0);
+const subtotalCarrito = () => E.carrito.reduce((a, i) => a + i.precio * i.cantidad, 0);
+const unidadesCarrito = () => E.carrito.reduce((a, i) => a + i.cantidad, 0);
+function descuentoCarrito() {
+  const C = E.cobro, sub = subtotalCarrito(), v = numero(C.valorDesc) || 0;
+  if (C.tipoDesc === "monto") return Math.min(sub, v);
+  if (C.tipoDesc === "pct") return Math.min(sub, Math.round((sub * Math.min(100, v)) / 100));
+  return 0;
+}
+
+function pintarBarraCarrito() {
+  const b = $("#barra-carrito");
+  if (E.tab !== "vender" || E.cobrando || !E.carrito.length || !E.cargado) { b.classList.add("oculto"); document.body.classList.remove("con-carrito"); return; }
+  b.classList.remove("oculto"); document.body.classList.add("con-carrito");
+  b.innerHTML = `<div class="bc-info">${icono("shopping-cart", 20)} <b>${plural(unidadesCarrito(), "camiseta")}</b> · ${plata(subtotalCarrito())}</div>
+    <button class="bc-cobrar" data-acc="ir-cobrar">Cobrar ${icono("chevron-right", 18)}</button>`;
+}
+
+// ============================================================
 //  VISTA: VENDER
 // ============================================================
 function vistaVender() {
+  if (E.cobrando) return vistaCobrar();
   const V = E.venta;
-  if (!E.productos.length) return `<div class="vacio">No hay productos cargados.<br>Andá a ⚙ Ajustes para cargar el stock inicial.</div>`;
+  if (!E.productos.length) return `<div class="vacio">No hay productos cargados.<br>Andá a Ajustes (arriba a la derecha) para cargar el stock inicial.</div>`;
 
   // Paso 1: equipo
   if (!V.equipo) {
-    return `<h2>Nueva venta</h2><p class="sub">¿De qué equipo es la camiseta?</p>
-      <div class="grilla ancha">
+    return `<h2>Nueva venta</h2><p class="sub">${E.carrito.length ? "Agregá otra camiseta o tocá Cobrar" : "¿De qué equipo es la camiseta?"}</p>
+      <div class="lista-equipos">
         ${equipos().map((eq) => {
-          const n = E.productos.filter((p) => p.equipo === eq).reduce((a, p) => a + disponible(p), 0);
-          return `<button class="opcion" data-acc="v-equipo" data-v="${esc(eq)}" ${n ? "" : "disabled"}>${esc(eq)}<small>${n} en stock</small></button>`;
+          const n = E.productos.filter((p) => p.equipo === eq).reduce((a, p) => a + libreTotal(p), 0);
+          return `<button class="fila-equipo" data-acc="v-equipo" data-v="${esc(eq)}" ${n ? "" : "disabled"}>
+            ${insignia(eq, 40)}<span class="fe-nombre">${esc(eq)}</span><span class="meta">${n} en stock</span>${icono("chevron-right", 18, "suave")}</button>`;
         }).join("")}
       </div>`;
   }
@@ -141,96 +233,160 @@ function vistaVender() {
   // Paso 2: modelo
   if (!V.productoId) {
     const lista = ordenarProductos(E.productos.filter((p) => p.equipo === V.equipo));
-    return `<button class="volver" data-acc="v-atras">‹ Equipos</button>
-      <h2>${esc(V.equipo)}</h2><p class="sub">Elegí el modelo</p>
-      ${lista.map((p) => tarjetaProducto(p, "v-producto", disponible(p) === 0)).join("")}`;
+    return `<button class="volver" data-acc="v-atras">${icono("chevron-left", 18)} Equipos</button>
+      <div class="titulo-equipo">${insignia(V.equipo, 36)}<h2>${esc(V.equipo)}</h2></div><p class="sub">Elegí el modelo</p>
+      ${lista.map((p) => tarjetaProducto(p, "v-producto", libreTotal(p) === 0, true)).join("")}`;
   }
 
-  // Paso 3: talle, cantidad, precio, pago
+  // Paso 3: talle, cantidad y precio
   const p = prod(V.productoId);
   if (!p) { E.venta = nuevaVenta(); return vistaVender(); }
-  const max = V.talle ? Math.max(0, p.stock[V.talle] || 0) : 0;
+  const max = V.talle ? libre(p, V.talle) : 0;
   if (V.cantidad > max && max > 0) V.cantidad = max;
   const precio = V.precio ?? p.precio;
-  const total = precio * V.cantidad;
-  const listo = V.talle && V.medio && V.cantidad >= 1 && V.cantidad <= max && precio > 0;
+  const listo = V.talle && V.cantidad >= 1 && V.cantidad <= max && precio > 0;
 
-  return `<button class="volver" data-acc="v-atras">‹ Modelos de ${esc(p.equipo)}</button>
-    <h2>${p.titulo ? esc(p.titulo) : `${esc(p.modelo)} <span class="version">${esc(p.version)}</span>`}</h2>
-    <p class="sub">${esc(p.equipo)} · Precio de lista ${plata(p.precio)}</p>
+  return `<button class="volver" data-acc="v-atras">${icono("chevron-left", 18)} Modelos de ${esc(p.equipo)}</button>
+    <div class="cabecera-prod">
+      ${p.foto ? `<img class="foto-grande" src="${p.foto}" alt="">` : insignia(p.equipo, 52)}
+      <div><h2 style="margin:0">${esc(p.titulo || p.modelo)}</h2>
+        <div class="meta">${esc(p.titulo ? `${p.modelo} · ${p.version}` : `${p.equipo} · ${p.version}`)} · ${plata(p.precio)}</div></div>
+    </div>
 
     <div class="paso"><div class="paso-t">Talle</div>
       <div class="grilla">
         ${TALLES.map((t) => {
-          const n = p.stock[t] || 0;
-          return `<button class="opcion ${V.talle === t ? "activo" : ""}" data-acc="v-talle" data-v="${t}" ${n > 0 ? "" : "disabled"}>${t}<small>${n > 0 ? `quedan ${n}` : "—"}</small></button>`;
+          const n = libre(p, t), c = enCarrito(p.id, t);
+          return `<button class="opcion ${V.talle === t ? "activo" : ""}" data-acc="v-talle" data-v="${t}" ${n > 0 ? "" : "disabled"}>${t}<small>${n > 0 ? `quedan ${n}` : c ? "en carrito" : "—"}</small></button>`;
         }).join("")}
       </div></div>
 
     <div class="paso"><div class="paso-t">Cantidad</div>
       <div class="stepper">
-        <button data-acc="v-menos" ${V.cantidad <= 1 ? "disabled" : ""}>−</button>
+        <button data-acc="v-menos" ${V.cantidad <= 1 ? "disabled" : ""}>${icono("minus", 20)}</button>
         <output>${V.cantidad}</output>
-        <button data-acc="v-mas" ${!V.talle || V.cantidad >= max ? "disabled" : ""}>+</button>
+        <button data-acc="v-mas" ${!V.talle || V.cantidad >= max ? "disabled" : ""}>${icono("plus", 20)}</button>
       </div></div>
 
     <div class="paso"><div class="paso-t">Precio por unidad</div>
       <input class="campo" id="v-precio" inputmode="numeric" value="${precio}" aria-label="Precio por unidad">
     </div>
 
-    <div class="paso"><div class="paso-t">Medio de pago</div>
-      <div class="grilla ancha">
-        ${MEDIOS_DE_PAGO.map((m) => `<button class="opcion ${V.medio === m ? "activo" : ""}" data-acc="v-medio" data-v="${esc(m)}">${esc(m)}</button>`).join("")}
-      </div></div>
-
-    <div class="paso"><div class="paso-t">Cliente (opcional)</div>
-      <input class="campo" id="v-cliente" placeholder="Nombre o @instagram" value="${esc(V.cliente)}">
-    </div>
-
-    <div class="resumen">
-      <div class="meta">Total a cobrar</div>
-      <div class="grande" id="v-total">${plata(total)}</div>
-    </div>
-    <button class="boton" data-acc="v-confirmar" ${listo ? "" : "disabled"}>Confirmar venta</button>`;
+    <div class="resumen"><div class="meta">Subtotal</div><div class="grande" id="v-total">${plata(precio * V.cantidad)}</div></div>
+    <button class="boton" data-acc="v-agregar-cobrar" ${listo ? "" : "disabled"}>${icono("shopping-cart", 20)} Agregar y cobrar</button>
+    <button class="boton sec" data-acc="v-agregar-seguir" ${listo ? "" : "disabled"}>${icono("plus", 20)} Agregar y elegir otra</button>`;
 }
 
-function tarjetaProducto(p, accion, apagado = false) {
+function tarjetaProducto(p, accion, apagado = false, usarLibre = false) {
   const tot = totalStock(p);
-  return `<button class="tarjeta ${apagado ? "agotado" : ""}" data-acc="${accion}" data-v="${p.id}" ${apagado && accion === "v-producto" ? "disabled" : ""}>
-    <div class="fila"><div><div class="nombre">${esc(p.titulo || p.modelo)}</div><div class="version">${esc(p.titulo ? `${p.modelo} · ${p.version}` : p.version)}</div></div>
-      <div class="precio">${plata(p.precio)}</div></div>
-    <div class="talles">
-      ${TALLES.map((t) => {
-        const n = p.stock?.[t] || 0;
-        return `<span class="t ${n > 0 ? "hay" : ""} ${n < 0 ? "neg" : ""}">${t} <b>${n}</b></span>`;
-      }).join("")}
+  return `<button class="tarjeta tarjeta-prod ${apagado ? "agotado" : ""}" data-acc="${accion}" data-v="${p.id}" ${apagado && accion === "v-producto" ? "disabled" : ""}>
+    ${p.foto ? `<img class="miniatura" src="${p.foto}" alt="">` : ""}
+    <div class="tp-cuerpo">
+      <div class="fila"><div><div class="nombre">${esc(p.titulo || p.modelo)}</div><div class="version">${esc(p.titulo ? `${p.modelo} · ${p.version}` : p.version)}</div></div>
+        <div class="precio">${plata(p.precio)}</div></div>
+      <div class="talles">
+        ${TALLES.map((t) => {
+          const n = usarLibre ? libre(p, t) : p.stock?.[t] || 0;
+          const real = p.stock?.[t] || 0;
+          return `<span class="t ${n > 0 ? "hay" : ""} ${real < 0 ? "neg" : ""}">${t} <b>${n}</b></span>`;
+        }).join("")}
+      </div>
+      <div class="total-mini">${tot > 0 ? `Stock: ${tot}` : tot < 0 ? `${icono("triangle-alert", 14)} Stock negativo, revisar` : "Sin stock"}</div>
     </div>
-    <div class="total-mini">${tot > 0 ? `Stock: ${tot}` : tot < 0 ? "⚠ Stock negativo, revisar" : "Sin stock"}</div>
   </button>`;
 }
 
-function confirmarVenta() {
+function agregarAlCarrito() {
   const V = E.venta, p = prod(V.productoId);
-  if (!p || !V.talle || !V.medio) return;
+  if (!p || !V.talle) return false;
   const precio = V.precio ?? p.precio;
-  E.db.registrarVenta({
-    ts: Date.now(),
-    fecha: new Date().toISOString(),
-    productoId: p.id,
-    producto: nombre(p),
-    equipo: p.equipo,
-    talle: V.talle,
-    cantidad: V.cantidad,
-    precioUnitario: precio,
-    costoUnitario: p.costo || 0,
-    total: precio * V.cantidad,
-    medioPago: V.medio,
-    cliente: V.cliente.trim(),
-    vendedor: E.vendedor || "Sin nombre",
-  });
-  toast(`✅ Venta registrada · ${plata(precio * V.cantidad)}`);
+  if (V.cantidad > libre(p, V.talle)) { toast("No hay tanto stock en ese talle"); return false; }
+  const igual = E.carrito.find((i) => i.productoId === p.id && i.talle === V.talle && i.precio === precio);
+  if (igual) igual.cantidad += V.cantidad;
+  else E.carrito.push({ key: uid(), productoId: p.id, talle: V.talle, cantidad: V.cantidad, precio });
   E.venta = nuevaVenta();
-  render();
+  return true;
+}
+
+// ---------- Pantalla de cobro ----------
+function vistaCobrar() {
+  if (!E.carrito.length) { E.cobrando = false; return vistaVender(); }
+  const C = E.cobro, sub = subtotalCarrito(), desc = descuentoCarrito(), total = sub - desc;
+  const items = E.carrito.map((i) => {
+    const p = prod(i.productoId);
+    return `<div class="item-carrito">
+      ${p?.foto ? `<img class="miniatura chica" src="${p.foto}" alt="">` : insignia(p?.equipo || "?", 34)}
+      <div class="ic-cuerpo"><div class="nombre" style="font-size:15px">${esc(p ? nombre(p) : "Producto borrado")}</div>
+        <div class="meta">Talle ${esc(i.talle)} · ${i.cantidad} × ${plata(i.precio)}</div></div>
+      <b>${plata(i.precio * i.cantidad)}</b>
+      <button class="icono-btn" data-acc="c-quitar" data-v="${i.key}" aria-label="Quitar">${icono("x", 18)}</button>
+    </div>`;
+  }).join("");
+
+  return `<button class="volver" data-acc="c-volver">${icono("chevron-left", 18)} Seguir agregando</button>
+    <h2>Cobrar</h2>
+    <div class="caja-items">${items}</div>
+
+    <div class="paso"><div class="paso-t">Descuento</div>
+      <div class="chips" style="margin-bottom:8px">
+        ${[["ninguno", "Sin descuento"], ["monto", "$ Monto"], ["pct", "% Porcentaje"]].map(([v, l]) =>
+          `<button class="chip ${C.tipoDesc === v ? "activo" : ""}" data-acc="c-tipodesc" data-v="${v}">${l}</button>`).join("")}
+      </div>
+      ${C.tipoDesc !== "ninguno" ? `<input class="campo" id="c-desc" inputmode="numeric" placeholder="${C.tipoDesc === "pct" ? "Ej: 10" : "Ej: 5000"}" value="${esc(C.valorDesc)}">` : ""}
+    </div>
+
+    <div class="paso"><div class="paso-t">Medio de pago</div>
+      <div class="grilla ancha">
+        ${MEDIOS_DE_PAGO.map((m) => `<button class="opcion ${C.medio === m ? "activo" : ""}" data-acc="c-medio" data-v="${esc(m)}">${icono({ "Transferencia": "landmark", "Mercado Pago": "smartphone", "Efectivo": "banknote" }[m] || "wallet", 18)} ${esc(m)}</button>`).join("")}
+      </div></div>
+
+    <div class="paso"><div class="paso-t">Cliente (opcional)</div>
+      <input class="campo" id="c-cliente" placeholder="Nombre o @instagram" value="${esc(C.cliente)}">
+    </div>
+
+    <div class="resumen">
+      <div class="fila"><span class="meta">Subtotal</span><span id="c-sub">${plata(sub)}</span></div>
+      <div class="fila" id="c-fila-desc" style="${desc ? "" : "display:none"}"><span class="meta">Descuento</span><span id="c-desc-monto">-${plata(desc)}</span></div>
+      <div class="fila" style="margin-top:6px;align-items:center"><span class="meta">Total a cobrar</span><span class="grande" id="c-total">${plata(total)}</span></div>
+    </div>
+    <button class="boton" data-acc="c-confirmar" ${C.medio ? "" : "disabled"}>${icono("check", 20)} Confirmar venta</button>
+    <button class="boton sec" data-acc="c-vaciar">${icono("trash-2", 18)} Vaciar carrito</button>`;
+}
+
+function actualizarTotalesCobro() {
+  const sub = subtotalCarrito(), desc = descuentoCarrito();
+  const f = $("#c-fila-desc"); if (f) f.style.display = desc ? "" : "none";
+  const d = $("#c-desc-monto"); if (d) d.textContent = "-" + plata(desc);
+  const t = $("#c-total"); if (t) t.textContent = plata(sub - desc);
+}
+
+function confirmarCobro() {
+  const C = E.cobro;
+  if (!C.medio || !E.carrito.length) return;
+  for (const i of E.carrito) {
+    const p = prod(i.productoId);
+    if (!p || (p.stock?.[i.talle] || 0) < enCarrito(i.productoId, i.talle)) { toast("Cambió el stock de algo del carrito, revisalo"); render(); return; }
+  }
+  const sub = subtotalCarrito(), desc = descuentoCarrito();
+  const pedidoId = uid(), ts = Date.now(), fecha = new Date().toISOString();
+  let repartido = 0;
+  const items = E.carrito.map((i, idx) => {
+    const p = prod(i.productoId), bruto = i.precio * i.cantidad;
+    const d = idx === E.carrito.length - 1 ? desc - repartido : Math.round((desc * bruto) / sub);
+    repartido += d;
+    return {
+      id: uid(), pedidoId, ts, fecha,
+      productoId: p.id, producto: nombre(p), equipo: p.equipo, talle: i.talle,
+      cantidad: i.cantidad, precioUnitario: i.precio, descuento: d, total: bruto - d,
+      costoUnitario: p.costo || 0,
+      medioPago: C.medio, cliente: C.cliente.trim(), vendedor: E.vendedor || "Sin nombre",
+    };
+  });
+  E.db.registrarPedido(items);
+  const total = sub - desc;
+  E.carrito = []; E.cobrando = false; E.cobro = nuevoCobro(); E.venta = nuevaVenta();
+  render(); window.scrollTo(0, 0);
+  toast(ok(`Venta registrada · ${plata(total)}`), { texto: "Deshacer", fn: () => { E.db.anularVentas(items); toast("Venta deshecha, el stock volvió"); } });
 }
 
 // ============================================================
@@ -242,40 +398,55 @@ function vistaStock() {
   const totalU = E.productos.reduce((a, p) => a + disponible(p), 0);
   const valor = E.productos.reduce((a, p) => a + disponible(p) * (p.precio || 0), 0);
 
-  let html = `<h2>Stock</h2><p class="sub">${totalU} camisetas · valen ${plata(valor)} a precio de lista</p>
-    <button class="boton" style="margin-bottom:16px" data-acc="s-ingreso">📦 Ingresar mercadería</button>`;
-  if (negativos.length) html += `<div class="aviso">⚠ Stock negativo (se vendió algo que ya no estaba, seguramente sin señal): <b>${negativos.map((p) => esc(nombre(p))).join(", ")}</b>. Tocá el modelo para corregirlo.</div>`;
+  let html = `<h2>Stock</h2><p class="sub">${plural(totalU, "camiseta")} · valen ${plata(valor)} a precio de lista</p>
+    <button class="boton" style="margin-bottom:10px" data-acc="s-ingreso">${icono("package", 20)} Ingresar mercadería</button>
+    <div class="herramientas">
+      <button data-acc="s-ordenar">${icono("arrow-up-down", 20)}<span>Ordenar</span></button>
+      <button data-acc="s-costos">${icono("coins", 20)}<span>Costos</span></button>
+      <button data-acc="s-nombres">${icono("pencil", 20)}<span>Nombres</span></button>
+      <button data-acc="s-copiar">${icono("clipboard-copy", 20)}<span>Copiar lista</span></button>
+    </div>`;
+  if (negativos.length) html += `<div class="aviso">${icono("triangle-alert", 18)} Stock negativo (se vendió algo que ya no estaba, seguramente sin señal): <b>${negativos.map((p) => esc(nombre(p))).join(", ")}</b>. Tocá el modelo para corregirlo.</div>`;
   html += `<div class="chips">${["Todos", ...equipos()].map((eq) =>
-    `<button class="chip ${E.filtroStock === eq ? "activo" : ""}" data-acc="s-filtro" data-v="${esc(eq)}">${esc(eq)}</button>`).join("")}</div>`;
+    `<button class="chip ${E.filtroStock === eq ? "activo" : ""}" data-acc="s-filtro" data-v="${esc(eq)}">${eq === "Todos" ? "" : insignia(eq, 20)}${esc(eq)}</button>`).join("")}</div>`;
 
   if (!lista.length) html += `<div class="vacio">No hay productos.</div>`;
   let eqActual = null;
   for (const p of lista) {
-    if (p.equipo !== eqActual) { eqActual = p.equipo; html += `<h3>${esc(eqActual)}</h3>`; }
+    if (p.equipo !== eqActual) {
+      eqActual = p.equipo;
+      html += `<button class="cabecera-equipo" data-acc="s-equipo" data-v="${esc(eqActual)}">${insignia(eqActual, 30)}<span class="ce-nombre">${esc(eqActual)}</span>${icono("pencil", 16, "suave")}</button>`;
+    }
     html += tarjetaProducto(p, "s-editar", totalStock(p) === 0);
   }
-  html += `<div class="botones-fila" style="margin-top:18px">
-      <button class="boton sec" data-acc="s-costos">💰 Costos y ganancia</button>
-      <button class="boton sec" data-acc="s-nombres">✏️ Editar nombres</button>
-    </div>
-    <button class="boton sec" style="margin-top:10px" data-acc="s-copiar">📋 Copiar lista para WhatsApp</button>`;
   return html;
 }
 
+// ---------- Editar un modelo ----------
 function modalEditar(id) {
   const p = prod(id); if (!p) return;
   const cambios = Object.fromEntries(TALLES.map((t) => [t, 0]));
+  let foto = p.foto || "";
+  const campos = ["e-precio", "e-costo", "e-pct", "e-titulo", "e-equipo", "e-modelo", "e-version"];
   const pintar = () => {
+    const guardados = Object.fromEntries(campos.map((c) => [c, $("#" + c)?.value]));
     abrirModal(`
-      <h2>${esc(nombre(p))}</h2>
-      <p class="sub">Sumá lo que llegó o corregí el stock con − y +</p>
+      <div class="titulo-equipo">${insignia(p.equipo, 32)}<h2>${esc(nombre(p))}</h2></div>
+      <div class="foto-editor">
+        ${foto ? `<img src="${foto}" alt="">` : `<div class="foto-vacia">${icono("image", 28)}<span>Sin foto</span></div>`}
+        <div>
+          <button class="boton sec chico" id="e-foto">${icono("camera", 18)} ${foto ? "Cambiar foto" : "Agregar foto"}</button>
+          ${foto ? `<button class="boton peligro chico" id="e-sinfoto">${icono("trash-2", 16)} Quitar</button>` : ""}
+        </div>
+      </div>
+      <p class="sub" style="margin:14px 0 6px">Sumá lo que llegó o corregí el stock con − y +</p>
       ${TALLES.map((t) => {
         const actual = p.stock?.[t] || 0, nuevo = actual + cambios[t];
         return `<div class="ajuste-fila"><div><b>${t}</b> <span class="meta">${cambios[t] ? `${actual} → ` : ""}</span></div>
           <div class="stepper">
-            <button data-t="${t}" data-d="-1" ${nuevo <= 0 ? "disabled" : ""}>−</button>
+            <button data-t="${t}" data-d="-1" ${nuevo <= 0 ? "disabled" : ""}>${icono("minus", 18)}</button>
             <output style="${cambios[t] ? "color:var(--acento)" : ""}">${nuevo}</output>
-            <button data-t="${t}" data-d="1">+</button>
+            <button data-t="${t}" data-d="1">${icono("plus", 18)}</button>
           </div></div>`;
       }).join("")}
       <label class="lbl">Título (como aparece en la app y en la lista)</label><input class="campo" id="e-titulo" value="${esc(nombre(p))}">
@@ -286,22 +457,21 @@ function modalEditar(id) {
         <span class="meta">¿Querés ganar</span>
         <input class="campo" id="e-pct" inputmode="numeric" style="width:76px;text-align:center;padding:10px" placeholder="50">
         <span class="meta">%?</span>
-        <button class="chip" id="e-calc" style="flex:1">Calcular precio</button>
+        <button class="chip" id="e-calc" style="flex:1;justify-content:center">${icono("calculator", 16)} Calcular</button>
       </div>
       <label class="lbl">Equipo</label><input class="campo" id="e-equipo" value="${esc(p.equipo)}">
       <label class="lbl">Modelo</label><input class="campo" id="e-modelo" value="${esc(p.modelo)}">
       <label class="lbl">Versión</label><input class="campo" id="e-version" value="${esc(p.version)}">
       <div style="height:16px"></div>
-      <button class="boton" id="e-guardar">Guardar</button>
+      <button class="boton" id="e-guardar">${icono("check", 20)} Guardar</button>
       <button class="boton sec" id="e-cancelar">Cancelar</button>
-      <button class="boton peligro" id="e-borrar">Eliminar este modelo</button>`);
-    document.querySelectorAll("#modal-caja .stepper button").forEach((b) => b.onclick = () => {
-      // guardo lo escrito antes de repintar
-      const pr = $("#e-precio").value, mo = $("#e-modelo").value, ve = $("#e-version").value, ti = $("#e-titulo").value, eq = $("#e-equipo").value, co = $("#e-costo").value, pc = $("#e-pct").value;
-      cambios[b.dataset.t] += Number(b.dataset.d);
-      pintar();
-      $("#e-precio").value = pr; $("#e-modelo").value = mo; $("#e-version").value = ve; $("#e-titulo").value = ti; $("#e-equipo").value = eq; $("#e-costo").value = co; $("#e-pct").value = pc; actualizarGanEdit();
-    });
+      <button class="boton peligro" id="e-borrar">${icono("trash-2", 18)} Eliminar este modelo</button>`);
+    for (const c of campos) if (guardados[c] !== undefined && $("#" + c)) $("#" + c).value = guardados[c];
+    actualizarGanEdit();
+
+    document.querySelectorAll("#modal-caja .stepper button").forEach((b) => b.onclick = () => { cambios[b.dataset.t] += Number(b.dataset.d); pintar(); });
+    $("#e-foto").onclick = () => elegirImagen((url) => { foto = url; pintar(); }, { max: 480 });
+    if ($("#e-sinfoto")) $("#e-sinfoto").onclick = () => { foto = ""; pintar(); };
     $("#e-cancelar").onclick = cerrarModal;
     $("#e-calc").onclick = () => {
       const costo = numero($("#e-costo").value), pct = numero($("#e-pct").value);
@@ -314,20 +484,21 @@ function modalEditar(id) {
     $("#e-guardar").onclick = () => {
       const precio = numero($("#e-precio").value);
       const modelo = $("#e-modelo").value.trim(), version = $("#e-version").value.trim(), equipo = $("#e-equipo").value.trim();
-      if (!precio || !modelo) { toast("Revisá el precio y el modelo"); return; }
+      if (!precio || !modelo || !equipo) { toast("Revisá el precio, el equipo y el modelo"); return; }
       const datos = {};
       if (precio !== p.precio) datos.precio = precio;
       const costo = numero($("#e-costo").value) || 0;
       if (costo !== (p.costo || 0)) datos.costo = costo;
       if (modelo !== p.modelo) datos.modelo = modelo;
-      if (equipo && equipo !== p.equipo) datos.equipo = equipo;
       if (version !== p.version) datos.version = version;
+      if (equipo !== p.equipo) datos.equipo = equipo;
       const ti = $("#e-titulo").value.trim();
-      const nuevoTitulo = ti && ti !== tituloAuto(equipo || p.equipo, modelo, version) ? ti : "";
+      const nuevoTitulo = ti && ti !== tituloAuto(equipo, modelo, version) && ti !== tituloAuto(p.equipo, p.modelo, p.version) ? ti : "";
       if (nuevoTitulo !== (p.titulo || "")) datos.titulo = nuevoTitulo;
+      if (foto !== (p.foto || "")) datos.foto = foto;
       if (Object.keys(datos).length) E.db.editarProducto(p.id, datos);
       if (Object.values(cambios).some(Boolean)) E.db.ajustarStock(p.id, cambios);
-      cerrarModal(); toast("✅ Guardado");
+      cerrarModal(); toast(ok("Guardado"));
     };
     $("#e-borrar").onclick = async () => {
       if (await confirmar("¿Eliminar modelo?", `Se borra <b>${esc(nombre(p))}</b> de la lista. Las ventas ya hechas no se borran.`, "Eliminar", true)) {
@@ -336,6 +507,115 @@ function modalEditar(id) {
     };
   };
   pintar();
+}
+function actualizarGanEdit() {
+  const g = $("#e-gan"); if (g) g.innerHTML = textoGanancia(numero($("#e-precio").value), numero($("#e-costo").value));
+}
+
+// ---------- Editar un equipo (nombre e imagen) ----------
+function modalEquipo(nombreEq) {
+  const m = metaEquipo(nombreEq) || {};
+  let imagen = m.imagen || "";
+  const cantidad = E.productos.filter((p) => p.equipo === nombreEq).length;
+  const pintar = () => {
+    const nom = $("#q-nombre")?.value ?? nombreEq;
+    abrirModal(`
+      <h2>Equipo</h2>
+      <div class="vista-insignia">
+        ${imagen ? `<img class="insignia" style="width:110px;height:110px" src="${imagen}" alt="">`
+          : `<div class="foto-vacia redonda">${icono("image", 30)}<span>Sin imagen</span></div>`}
+      </div>
+      <div class="botones-fila">
+        <button class="boton sec chico" id="q-img">${icono("camera", 18)} ${imagen ? "Cambiar imagen" : "Subir imagen"}</button>
+        ${imagen ? `<button class="boton peligro chico" id="q-sinimg" style="margin-top:0">${icono("trash-2", 16)} Quitar</button>` : ""}
+      </div>
+      <p class="meta" style="margin-top:8px">La imagen se recorta en forma de círculo. Elegí una foto o imagen desde el celular.</p>
+      <label class="lbl">Nombre</label><input class="campo" id="q-nombre" value="${esc(nom)}">
+      <p class="meta" style="margin-top:6px">Se cambia en ${plural(cantidad, "modelo")}.</p>
+      <div style="height:18px"></div>
+      <button class="boton" id="q-ok">${icono("check", 20)} Guardar</button>
+      <button class="boton sec" id="q-cancelar">Cancelar</button>`);
+    $("#q-img").onclick = () => elegirImagen((url) => { imagen = url; pintar(); }, { max: 256, cuadrada: true });
+    if ($("#q-sinimg")) $("#q-sinimg").onclick = () => { imagen = ""; pintar(); };
+    $("#q-cancelar").onclick = cerrarModal;
+    $("#q-ok").onclick = () => {
+      const nuevo = $("#q-nombre").value.trim().replace(/\s+/g, " ");
+      if (!nuevo) { toast("Poné un nombre"); return; }
+      if (nuevo !== nombreEq) renombrarEquipo(nombreEq, nuevo);
+      E.db.guardarEquipo(slug(nuevo), { nombre: nuevo, imagen });
+      if (E.filtroStock === nombreEq) E.filtroStock = nuevo;
+      cerrarModal(); toast(ok("Equipo guardado"));
+    };
+  };
+  pintar();
+}
+function renombrarEquipo(viejo, nuevo) {
+  const ids = E.productos.filter((p) => p.equipo === viejo).map((p) => p.id);
+  E.db.renombrarEquipo(slug(viejo), slug(nuevo), viejo, nuevo, ids, metaEquipo(viejo));
+}
+
+// ---------- Ordenar (arrastrar) ----------
+function modalOrdenar() {
+  let eqs = equipos();
+  const modelos = Object.fromEntries(eqs.map((eq) => [eq, ordenarProductos(E.productos.filter((p) => p.equipo === eq)).map((p) => p.id)]));
+  const fila = (id, contenido) => `<li class="ord-item" data-id="${esc(id)}">${contenido}<span class="ord-mango" aria-label="Arrastrar">${icono("grip-vertical", 22)}</span></li>`;
+  abrirModal(`
+    <h2>${icono("arrow-up-down", 22)} Ordenar</h2>
+    <p class="sub">Mantené apretada la manijita ⋮⋮ de la derecha y arrastrá.</p>
+    <h3>Equipos</h3>
+    <ul class="ordenable" id="ord-equipos">${eqs.map((eq) => fila(eq, `${insignia(eq, 28)}<span class="ord-texto">${esc(eq)}</span>`)).join("")}</ul>
+    ${eqs.map((eq, i) => `<h3>${esc(eq)}</h3><ul class="ordenable" data-eq="${i}">
+      ${modelos[eq].map((id) => { const p = prod(id); return fila(id, `${p.foto ? `<img class="miniatura chica" src="${p.foto}" alt="">` : ""}<span class="ord-texto">${esc(nombre(p))}</span>`); }).join("")}
+    </ul>`).join("")}
+    <div style="height:16px"></div>
+    <button class="boton" id="o-ok">${icono("check", 20)} Guardar orden</button>
+    <button class="boton sec" id="o-cancelar">Cancelar</button>`);
+  hacerOrdenable($("#ord-equipos"), (ids) => { eqs = ids; });
+  document.querySelectorAll("#modal-caja ul[data-eq]").forEach((ul) => {
+    const eq = equipos()[Number(ul.dataset.eq)];
+    hacerOrdenable(ul, (ids) => { modelos[eq] = ids; });
+  });
+  $("#o-cancelar").onclick = cerrarModal;
+  $("#o-ok").onclick = () => {
+    const ordenEquipos = eqs.map((eq, i) => ({ slug: slug(eq), nombre: eq, orden: i }));
+    const ordenProductos = [];
+    eqs.forEach((eq, i) => modelos[eq].forEach((id, j) => ordenProductos.push({ id, orden: i * 1000 + j })));
+    E.db.guardarOrden(ordenProductos, ordenEquipos);
+    cerrarModal(); toast(ok("Orden guardado"));
+  };
+}
+
+// Lista que se reordena arrastrando la manijita (funciona con dedo y mouse)
+function hacerOrdenable(ul, alCambiar) {
+  ul.addEventListener("pointerdown", (ev) => {
+    const mango = ev.target.closest(".ord-mango"); if (!mango) return;
+    ev.preventDefault();
+    const item = mango.closest(".ord-item");
+    let inicioY = ev.clientY;
+    item.classList.add("arrastrando");
+    mango.setPointerCapture(ev.pointerId);
+    if (navigator.vibrate) navigator.vibrate(15);
+    const mover = (e) => {
+      let dy = e.clientY - inicioY;
+      const prev = item.previousElementSibling, next = item.nextElementSibling;
+      if (next && dy > next.offsetHeight / 2) { ul.insertBefore(next, item); inicioY += next.offsetHeight; dy = e.clientY - inicioY; }
+      else if (prev && dy < -prev.offsetHeight / 2) { ul.insertBefore(item, prev); inicioY -= prev.offsetHeight; dy = e.clientY - inicioY; }
+      item.style.transform = `translateY(${dy}px)`;
+      // si se arrastra cerca del borde, hace scroll solo
+      const caja = $("#modal-caja"), r = caja.getBoundingClientRect();
+      if (e.clientY < r.top + 60) caja.scrollTop -= 8; else if (e.clientY > r.bottom - 60) caja.scrollTop += 8;
+    };
+    const soltar = () => {
+      item.classList.remove("arrastrando"); item.style.transform = "";
+      mango.removeEventListener("pointermove", mover);
+      mango.removeEventListener("pointerup", soltar);
+      mango.removeEventListener("pointercancel", soltar);
+      alCambiar([...ul.querySelectorAll(":scope > .ord-item")].map((li) => li.dataset.id));
+    };
+    mango.addEventListener("pointermove", mover);
+    mango.addEventListener("pointerup", soltar);
+    mango.addEventListener("pointercancel", soltar);
+  });
 }
 
 // ------------------------------------------------------------
@@ -352,26 +632,25 @@ function modalIngreso() {
   };
   const asignadas = () => TALLES.reduce((a, t) => a + I.talles[t], 0);
   const titulo = () => {
-    if (I.productoId) { const p = prod(I.productoId); return p ? `${p.equipo} ${p.modelo} ${p.version}` : ""; }
+    if (I.productoId) { const p = prod(I.productoId); return p ? nombre(p) : ""; }
     return I.titulo.trim() || tituloAuto(I.equipo, I.modelo, I.version);
   };
   const cap = (s) => s.trim().replace(/\s+/g, " ").replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-  const atras = (destino) => `<button class="volver" data-i="atras" data-v="${destino}">‹ Atrás</button>`;
+  const atras = (destino) => `<button class="volver" data-i="atras" data-v="${destino}">${icono("chevron-left", 18)} Atrás</button>`;
   const pasos = { tipo: 1, equipo: 2, modelo: 3, datos: 3, total: 4, talles: 5, confirmar: 6 };
   const encabezado = (txt) => `<div class="meta" style="margin-bottom:6px">Paso ${pasos[I.paso]} de 6</div><h2>${txt}</h2>`;
 
   function pintar() {
     let h = "";
     if (I.paso === "tipo") {
-      h = encabezado("📦 Ingresar mercadería") + `<p class="sub">¿Qué llegó?</p>
+      h = encabezado(`${icono("package", 22)} Ingresar mercadería`) + `<p class="sub">¿Qué llegó?</p>
         <button class="tarjeta" data-i="tipo" data-v="existente"><div class="nombre">Más unidades de un modelo que ya tengo</div><div class="version">Ej: llegaron más River Tricolor</div></button>
         <button class="tarjeta" data-i="tipo" data-v="nuevo"><div class="nombre">Un modelo nuevo</div><div class="version">Ej: Racing Titular, Argentina Retro…</div></button>
         <button class="boton sec" data-i="cerrar" style="margin-top:8px">Cancelar</button>`;
     }
     else if (I.paso === "equipo") {
-      const eqs = equipos();
       h = atras("tipo") + encabezado("¿De qué equipo?") + `
-        <div class="grilla ancha">${eqs.map((e) => `<button class="opcion" data-i="equipo" data-v="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+        <div class="lista-equipos">${equipos().map((e) => `<button class="fila-equipo" data-i="equipo" data-v="${esc(e)}">${insignia(e, 36)}<span class="fe-nombre">${esc(e)}</span>${icono("chevron-right", 18, "suave")}</button>`).join("")}</div>
         ${I.nuevo ? `<label class="lbl">¿Otro equipo?</label>
           <input class="campo" id="i-otro" placeholder="Ej: Racing, Independiente, Real Madrid…">
           <div style="height:10px"></div><button class="boton sec" data-i="otro">Seguir con este equipo</button>` : ""}`;
@@ -379,16 +658,18 @@ function modalIngreso() {
     else if (I.paso === "modelo") {
       const lista = ordenarProductos(E.productos.filter((p) => p.equipo === I.equipo));
       h = atras("equipo") + encabezado(`¿Qué modelo de ${esc(I.equipo)}?`) +
-        lista.map((p) => `<button class="tarjeta" data-i="modelo" data-v="${p.id}">
-          <div class="fila"><div><div class="nombre">${esc(p.titulo || p.modelo)}</div><div class="version">${esc(p.titulo ? `${p.modelo} · ${p.version}` : p.version)}</div></div><div class="precio">${plata(p.precio)}</div></div>
-          <div class="total-mini">Hoy hay ${disponible(p)}</div></button>`).join("");
+        lista.map((p) => `<button class="tarjeta tarjeta-prod" data-i="modelo" data-v="${p.id}">
+          ${p.foto ? `<img class="miniatura" src="${p.foto}" alt="">` : ""}
+          <div class="tp-cuerpo"><div class="fila"><div><div class="nombre">${esc(p.titulo || p.modelo)}</div><div class="version">${esc(p.titulo ? `${p.modelo} · ${p.version}` : p.version)}</div></div><div class="precio">${plata(p.precio)}</div></div>
+          <div class="total-mini">Hoy hay ${disponible(p)}</div></div></button>`).join("");
     }
     else if (I.paso === "datos") {
+      const versiones = [...new Set(["G5 Importada", "C. Nacional", ...E.productos.map((p) => p.version).filter(Boolean)])].slice(0, 6);
       h = atras("equipo") + encabezado(`Modelo nuevo de ${esc(I.equipo)}`) + `
         <label class="lbl">Modelo</label><input class="campo" id="i-modelo" placeholder="Titular, Suplente, Retro…" value="${esc(I.modelo)}">
         <label class="lbl">Versión</label><input class="campo" id="i-version" placeholder="G5 Importada / C. Nacional" value="${esc(I.version)}">
         <div class="grilla ancha" style="margin-top:8px">
-          ${[...new Set(["G5 Importada", "C. Nacional", ...E.productos.map((p) => p.version).filter(Boolean)])].slice(0, 6).map((v) => `<button class="opcion" data-i="version" data-v="${esc(v)}">${esc(v)}</button>`).join("")}
+          ${versiones.map((v) => `<button class="opcion" data-i="version" data-v="${esc(v)}">${esc(v)}</button>`).join("")}
         </div>
         <label class="lbl">Precio de venta</label><input class="campo" id="i-precio" inputmode="numeric" placeholder="45000" value="${esc(I.precio)}">
         <label class="lbl">Costo (opcional: lo que pagaron por cada una)</label>
@@ -396,7 +677,7 @@ function modalIngreso() {
         <div class="meta" id="i-gan" style="margin-top:8px">${textoGanancia(numero(I.precio), numero(I.costo))}</div>
         <label class="lbl">Título (opcional: como querés que aparezca)</label>
         <input class="campo" id="i-titulo" placeholder="${esc(tituloAuto(I.equipo, I.modelo || "Modelo", I.version || "Versión"))}" value="${esc(I.titulo)}">
-        <div class="meta" style="margin-top:6px">Si lo dejás vacío, se arma solo con equipo, modelo y versión.</div>
+        <div class="meta" style="margin-top:6px">Si lo dejás vacío, se arma solo con equipo, modelo y versión. La foto la podés agregar después tocando el modelo en Stock.</div>
         <div class="error" id="i-error"></div>
         <button class="boton" data-i="datos-ok">Siguiente</button>`;
     }
@@ -404,9 +685,9 @@ function modalIngreso() {
       h = atras(I.nuevo ? "datos" : "modelo") + encabezado("¿Cuántas llegaron en total?") + `
         <p class="sub">${esc(titulo())}</p>
         <div class="stepper" style="justify-content:center;margin:20px 0">
-          <button data-i="tot" data-v="-1" ${I.total <= 1 ? "disabled" : ""}>−</button>
+          <button data-i="tot" data-v="-1" ${I.total <= 1 ? "disabled" : ""}>${icono("minus", 20)}</button>
           <input class="campo" id="i-total" inputmode="numeric" style="width:100px;text-align:center;font-size:28px;font-weight:800" value="${I.total || ""}" placeholder="0">
-          <button data-i="tot" data-v="1">+</button>
+          <button data-i="tot" data-v="1">${icono("plus", 20)}</button>
         </div>
         <div class="error" id="i-error"></div>
         <button class="boton" data-i="total-ok">Siguiente</button>`;
@@ -418,14 +699,14 @@ function modalIngreso() {
         <p class="sub">${esc(titulo())}</p>
         <div class="resumen" style="margin:0 0 10px;text-align:center">
           <div class="grande" style="font-size:24px;${falta === 0 ? "" : "color:var(--alerta)"}">${asig} de ${I.total}</div>
-          <div class="meta">${falta > 0 ? `Faltan repartir ${falta}` : falta < 0 ? `Te pasaste por ${-falta}` : "✓ Están todas repartidas"}</div>
+          <div class="meta">${falta > 0 ? `Faltan repartir ${falta}` : falta < 0 ? `Te pasaste por ${-falta}` : "Están todas repartidas"}</div>
         </div>
         ${TALLES.map((t) => `<div class="ajuste-fila">
           <div><b>${t}</b>${p ? ` <span class="meta">(hay ${p.stock?.[t] || 0})</span>` : ""}</div>
           <div class="stepper">
-            <button data-i="talle" data-t="${t}" data-v="-1" ${I.talles[t] <= 0 ? "disabled" : ""}>−</button>
+            <button data-i="talle" data-t="${t}" data-v="-1" ${I.talles[t] <= 0 ? "disabled" : ""}>${icono("minus", 18)}</button>
             <output>${I.talles[t]}</output>
-            <button data-i="talle" data-t="${t}" data-v="1" ${falta <= 0 ? "disabled" : ""}>+</button>
+            <button data-i="talle" data-t="${t}" data-v="1" ${falta <= 0 ? "disabled" : ""}>${icono("plus", 18)}</button>
           </div></div>`).join("")}
         <div style="height:16px"></div>
         <button class="boton" data-i="talles-ok" ${falta === 0 ? "" : "disabled"}>Siguiente</button>`;
@@ -441,16 +722,17 @@ function modalIngreso() {
           <div class="nombre" style="margin-bottom:4px">${esc(titulo())}</div>
           <div class="meta" style="margin-bottom:10px">${I.nuevo ? `Modelo nuevo · ${plata(numero(I.precio))}` : "Se suma al stock actual"}</div>
           ${filas}
-          <div class="fila" style="margin-top:10px;border-top:1px solid var(--borde);padding-top:10px"><span>Total</span><b>${I.total} camisetas</b></div>
+          <div class="fila" style="margin-top:10px;border-top:1px solid var(--borde);padding-top:10px"><span>Total</span><b>${plural(I.total, "camiseta")}</b></div>
         </div>
-        <button class="boton" data-i="guardar">✅ Cargar al stock</button>`;
+        <button class="boton" data-i="guardar">${icono("check", 20)} Cargar al stock</button>`;
     }
     abrirModal(h);
+    $("#modal-caja").onclick = clic;
     const foco = $("#i-otro") || $("#i-modelo") || $("#i-total");
     if (foco && I.paso !== "equipo") foco.focus();
   }
 
-  $("#modal-caja").onclick = (ev) => {
+  function clic(ev) {
     const b = ev.target.closest("[data-i]");
     if (!b || b.disabled) return;
     const v = b.dataset.v;
@@ -470,7 +752,7 @@ function modalIngreso() {
       case "otro": {
         const eq = cap($("#i-otro").value);
         if (!eq) return;
-        I.equipo = eq; I.paso = "datos"; break;
+        I.equipo = equipos().find((e) => slug(e) === slug(eq)) || eq; I.paso = "datos"; break;
       }
       case "modelo": I.productoId = v; I.paso = "total"; break;
       case "version": leerDatos(); I.version = v; break;
@@ -489,28 +771,27 @@ function modalIngreso() {
         const n = numero($("#i-total").value);
         if (!n || n < 1) return error("Poné cuántas camisetas llegaron.");
         if (n !== I.total) TALLES.forEach((t) => (I.talles[t] = 0));
-        I.total = n;
-        // Si llegó 1 sola, o el total ya está repartido, no hace falta reiniciar
-        I.paso = "talles"; break;
+        I.total = n; I.paso = "talles"; break;
       }
       case "talle": I.talles[b.dataset.t] = Math.max(0, I.talles[b.dataset.t] + Number(v)); break;
       case "talles-ok": I.paso = "confirmar"; break;
       case "guardar": {
         const cambios = Object.fromEntries(TALLES.map((t) => [t, I.talles[t]]));
         if (I.nuevo) {
-          const orden = Math.max(0, ...E.productos.map((p) => p.orden || 0)) + 1;
+          const delEquipo = E.productos.filter((p) => p.equipo === I.equipo).map((p) => p.orden || 0);
+          const orden = delEquipo.length ? Math.max(...delEquipo) + 1 : Math.max(0, ...E.productos.map((p) => p.orden || 0)) + 1000;
           E.db.agregarProducto({ equipo: I.equipo, modelo: I.modelo, version: I.version, titulo: I.titulo.trim(), precio: numero(I.precio), costo: numero(I.costo) || 0, stock: cambios, orden });
         } else {
           E.db.ajustarStock(I.productoId, cambios);
         }
         cerrarModal();
-        toast(`📦 ${I.total} camisetas cargadas`);
+        toast(ok(`${plural(I.total, "camiseta")} cargadas`));
         return;
       }
       default: return;
     }
     pintar();
-  };
+  }
   pintar();
 }
 
@@ -520,29 +801,26 @@ function modalIngreso() {
 const CAMPOS = { equipo: "Equipos", modelo: "Modelos", version: "Versiones" };
 
 function modalNombres() {
-  let h = `<h2>✏️ Editar nombres</h2>
+  let h = `<h2>${icono("pencil", 22)} Editar nombres</h2>
     <p class="sub">Tocá un nombre para cambiarlo en <b>todos</b> los modelos que lo usan.</p>`;
   for (const [campo, etiqueta] of Object.entries(CAMPOS)) {
     const cuenta = {};
-    for (const p of ordenarProductos(E.productos)) {
-      const v = p[campo] || "";
-      if (v) cuenta[v] = (cuenta[v] || 0) + 1;
-    }
+    for (const p of ordenarProductos(E.productos)) { const v = p[campo] || ""; if (v) cuenta[v] = (cuenta[v] || 0) + 1; }
     h += `<h3>${etiqueta}</h3><div class="chips" style="flex-wrap:wrap">
       ${Object.entries(cuenta).map(([v, n]) =>
-        `<button class="chip" data-n="renombrar" data-campo="${campo}" data-v="${esc(v)}">${esc(v)} <span class="meta">· ${n}</span></button>`).join("")}
+        `<button class="chip" data-n="renombrar" data-campo="${campo}" data-v="${esc(v)}">${campo === "equipo" ? insignia(v, 20) : ""}${esc(v)} <span class="meta">· ${n}</span></button>`).join("")}
     </div>`;
   }
   h += `<h3>Títulos, uno por uno</h3>
-    <p class="meta" style="margin-top:-4px">Tocá un modelo para cambiarle el título, el equipo, el modelo, la versión o el precio.</p>
+    <p class="meta" style="margin-top:-4px">Tocá un modelo para cambiarle el título, el equipo, el modelo, la versión, el precio o la foto.</p>
     ${ordenarProductos(E.productos).map((p) => `<button class="tarjeta" style="padding:11px 14px" data-n="uno" data-v="${p.id}">
-        <div class="fila"><div class="nombre" style="font-size:15px">${esc(nombre(p))}</div><span class="meta">✏️</span></div></button>`).join("")}
+        <div class="fila" style="align-items:center"><div class="nombre" style="font-size:15px">${esc(nombre(p))}</div>${icono("pencil", 16, "suave")}</div></button>`).join("")}
     <button class="boton sec" data-n="cerrar" style="margin-top:12px">Cerrar</button>`;
   abrirModal(h);
   $("#modal-caja").onclick = (ev) => {
     const b = ev.target.closest("[data-n]"); if (!b) return;
     if (b.dataset.n === "cerrar") cerrarModal();
-    else if (b.dataset.n === "uno") { $("#modal-caja").onclick = null; modalEditar(b.dataset.v); }
+    else if (b.dataset.n === "uno") modalEditar(b.dataset.v);
     else if (b.dataset.n === "renombrar") modalRenombrar(b.dataset.campo, b.dataset.v);
   };
 }
@@ -552,22 +830,24 @@ function modalRenombrar(campo, viejo) {
   const singular = { equipo: "equipo", modelo: "modelo", version: "versión" }[campo];
   const conTitulo = afectados.filter((p) => p.titulo).length;
   abrirModal(`
-    <button class="volver" id="r-atras">‹ Atrás</button>
+    <button class="volver" id="r-atras">${icono("chevron-left", 18)} Atrás</button>
     <h2>Cambiar ${singular}</h2>
-    <p class="sub">"${esc(viejo)}" se usa en ${afectados.length} modelo${afectados.length === 1 ? "" : "s"}.</p>
+    <p class="sub">"${esc(viejo)}" se usa en ${plural(afectados.length, "modelo")}.</p>
     <label class="lbl">Nuevo nombre</label>
     <input class="campo" id="r-nuevo" value="${esc(viejo)}">
-    ${conTitulo ? `<p class="meta" style="margin-top:8px">⚠ ${conTitulo} de esos modelos tiene${conTitulo === 1 ? "" : "n"} un título escrito a mano. Ese título no cambia; si querés, lo editás después uno por uno.</p>` : ""}
+    ${conTitulo ? `<p class="meta" style="margin-top:8px">${icono("info", 14)} ${conTitulo} de esos modelos tiene${conTitulo === 1 ? "" : "n"} un título escrito a mano. Ese título no cambia; si querés, lo editás después uno por uno.</p>` : ""}
     <div class="error" id="r-error"></div>
     <button class="boton" id="r-ok">Cambiar en todos</button>`);
-  $("#modal-caja").onclick = null;
   $("#r-atras").onclick = modalNombres;
   $("#r-ok").onclick = () => {
     const nuevo = $("#r-nuevo").value.trim().replace(/\s+/g, " ");
     if (!nuevo) { $("#r-error").textContent = "Escribí el nuevo nombre."; return; }
-    if (nuevo !== viejo) for (const p of afectados) E.db.editarProducto(p.id, { [campo]: nuevo });
+    if (nuevo !== viejo) {
+      if (campo === "equipo") renombrarEquipo(viejo, nuevo);
+      else for (const p of afectados) E.db.editarProducto(p.id, { [campo]: nuevo });
+    }
     if (campo === "equipo" && E.filtroStock === viejo) E.filtroStock = nuevo;
-    toast(`✅ Cambiado en ${afectados.length} modelo${afectados.length === 1 ? "" : "s"}`);
+    toast(ok(`Cambiado en ${plural(afectados.length, "modelo")}`));
     setTimeout(modalNombres, 50);
   };
   const inp = $("#r-nuevo"); inp.focus(); inp.select();
@@ -583,16 +863,16 @@ function modalCostos() {
   const ventaPot = conCosto.reduce((a, p) => a + disponible(p) * p.precio, 0);
   const invConCosto = conCosto.reduce((a, p) => a + disponible(p) * p.costo, 0);
   const faltan = lista.length - conCosto.length;
-  let h = `<h2>💰 Costos y ganancia</h2>
+  let h = `<h2>${icono("coins", 22)} Costos y ganancia</h2>
     <p class="sub">Tocá un modelo para cargar lo que pagaron. Ahí también podés calcular el precio de venta con el % que quieran ganar.</p>
     <div class="kpis" style="margin-bottom:6px">
       <div class="kpi"><div class="v" style="font-size:20px">${plata(inversion)}</div><div class="l">Invertido en el stock</div></div>
       <div class="kpi destacado"><div class="v" style="font-size:20px">${conCosto.length ? plata(ventaPot - invConCosto) : "—"}</div><div class="l">Ganancia si venden todo</div></div>
     </div>
-    ${faltan ? `<p class="meta">Faltan cargar ${faltan} de ${lista.length} costos.</p>` : `<p class="meta">✓ Todos los costos cargados.</p>`}`;
+    ${faltan ? `<p class="meta">Faltan cargar ${faltan} de ${lista.length} costos.</p>` : `<p class="meta">Todos los costos cargados.</p>`}`;
   let eq = null;
   for (const p of lista) {
-    if (p.equipo !== eq) { eq = p.equipo; h += `<h3>${esc(eq)}</h3>`; }
+    if (p.equipo !== eq) { eq = p.equipo; h += `<div class="titulo-equipo" style="margin:18px 0 8px">${insignia(eq, 24)}<b>${esc(eq)}</b></div>`; }
     h += `<button class="tarjeta" style="padding:12px 14px" data-c="${p.id}">
       <div class="nombre" style="font-size:15px">${esc(nombre(p))}</div>
       <div class="fila meta" style="margin-top:4px"><span>Venta ${plata(p.precio)}</span><span>Costo ${p.costo > 0 ? plata(p.costo) : "—"}</span></div>
@@ -604,7 +884,6 @@ function modalCostos() {
   $("#modal-caja").onclick = (ev) => {
     const b = ev.target.closest("[data-c]"); if (!b) return;
     if (b.dataset.c === "cerrar") { cerrarModal(); return; }
-    $("#modal-caja").onclick = null;
     modalEditar(b.dataset.c);
     setTimeout(() => { const c = $("#e-costo"); if (c) { c.scrollIntoView({ block: "center" }); c.focus(); } }, 50);
   };
@@ -624,11 +903,10 @@ function textoStock() {
   }
   return txt.trim();
 }
-async function copiarStock() {
-  const txt = textoStock();
-  try { await navigator.clipboard.writeText(txt); toast("📋 Lista copiada, pegala en WhatsApp"); }
+async function copiarTexto(txt, msg) {
+  try { await navigator.clipboard.writeText(txt); toast(ok(msg)); }
   catch {
-    abrirModal(`<h2>Lista de stock</h2><p class="sub">Mantené apretado para copiar</p>
+    abrirModal(`<h2>Texto para copiar</h2><p class="sub">Mantené apretado para copiar</p>
       <textarea class="campo" style="height:50vh" readonly>${esc(txt)}</textarea>
       <div style="height:12px"></div><button class="boton sec" id="x">Cerrar</button>`);
     $("#x").onclick = cerrarModal;
@@ -642,46 +920,173 @@ function chipsPeriodo(acc, actual) {
   return `<div class="chips">${[["hoy", "Hoy"], ["mes", "Este mes"], ["todo", "Todo"]].map(([v, l]) =>
     `<button class="chip ${actual === v ? "activo" : ""}" data-acc="${acc}" data-v="${v}">${l}</button>`).join("")}</div>`;
 }
+// Agrupa las ventas en pedidos (una venta del carrito = un pedido)
+function agruparPedidos(lista) {
+  const m = new Map();
+  for (const v of lista) {
+    const k = v.pedidoId || v.id;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(v);
+  }
+  return [...m.entries()].map(([id, items]) => ({ id, items, ts: Math.max(...items.map((i) => i.ts)), total: items.reduce((a, i) => a + i.total, 0) }))
+    .sort((a, b) => b.ts - a.ts);
+}
 
 function vistaVentas() {
-  const lista = E.ventas.filter((v) => enPeriodo(v, E.periodoVentas)).sort((a, b) => b.ts - a.ts);
+  const lista = E.ventas.filter((v) => enPeriodo(v, E.periodoVentas));
+  const pedidos = agruparPedidos(lista);
   const total = lista.reduce((a, v) => a + v.total, 0);
   const unidades = lista.reduce((a, v) => a + v.cantidad, 0);
-  let html = `<h2>Ventas</h2>${chipsPeriodo("ve-periodo", E.periodoVentas)}
-    <p class="sub" style="margin-top:0">${unidades} camisetas · ${plata(total)}</p>`;
-  if (!lista.length) return html + `<div class="vacio">No hay ventas en este período.</div>`;
-  for (const v of lista) {
-    html += `<button class="tarjeta venta" data-acc="ve-ver" data-v="${v.id}">
-      <div class="fila"><div class="nombre">${esc(v.producto)}</div><div class="precio">${plata(v.total)}</div></div>
-      <div class="fila"><div class="meta">${v.cantidad} × talle ${esc(v.talle)} · ${esc(v.medioPago)}${v.cliente ? ` · ${esc(v.cliente)}` : ""}</div></div>
-      <div class="fila"><div class="meta">${fechaCorta(v.ts)} · vendió ${esc(v.vendedor)}</div></div>
+  let html = `<div class="fila" style="align-items:center"><h2>Ventas</h2>
+      <button class="chip" data-acc="ve-cierre">${icono("lock", 16)} Cierre de caja</button></div>
+    ${chipsPeriodo("ve-periodo", E.periodoVentas)}
+    <p class="sub" style="margin-top:0">${plural(unidades, "camiseta")} · ${plata(total)}</p>`;
+  if (!pedidos.length) return html + `<div class="vacio">No hay ventas en este período.</div>`;
+  for (const pe of pedidos) {
+    const v0 = pe.items[0];
+    const desc = pe.items.reduce((a, i) => a + (i.descuento || 0), 0);
+    html += `<button class="tarjeta venta" data-acc="ve-ver" data-v="${esc(pe.id)}">
+      <div class="fila"><div class="nombre">${pe.items.length === 1 ? esc(v0.producto) : `Pedido · ${plural(pe.items.reduce((a, i) => a + i.cantidad, 0), "camiseta")}`}</div><div class="precio">${plata(pe.total)}</div></div>
+      ${pe.items.length > 1 ? pe.items.map((i) => `<div class="meta">• ${esc(i.producto)} (${esc(i.talle)})${i.cantidad > 1 ? ` ×${i.cantidad}` : ""}</div>`).join("") : `<div class="meta">${v0.cantidad} × talle ${esc(v0.talle)}</div>`}
+      <div class="meta" style="margin-top:4px">${fechaCorta(pe.ts)} · ${esc(v0.medioPago)}${v0.cliente ? ` · ${esc(v0.cliente)}` : ""}${desc ? ` · desc. ${plata(desc)}` : ""} · ${esc(v0.vendedor)}</div>
     </button>`;
   }
   return html;
 }
 
-async function verVenta(id) {
-  const v = E.ventas.find((x) => x.id === id); if (!v) return;
+function verPedido(pedidoId) {
+  const items = E.ventas.filter((v) => (v.pedidoId || v.id) === pedidoId);
+  if (!items.length) { cerrarModal(); return; }
+  const v0 = items[0];
+  const total = items.reduce((a, i) => a + i.total, 0);
+  const desc = items.reduce((a, i) => a + (i.descuento || 0), 0);
+  const gan = items.map(gananciaVenta);
+  const ganTotal = gan.every((g) => g !== null) ? gan.reduce((a, g) => a + g, 0) : null;
   abrirModal(`
-    <h2>${esc(v.producto)}</h2>
-    <p class="sub">${new Date(v.ts).toLocaleString("es-AR")}</p>
-    <div class="resumen">
-      <div class="fila"><span class="meta">Talle</span><b>${esc(v.talle)}</b></div>
-      <div class="fila"><span class="meta">Cantidad</span><b>${v.cantidad}</b></div>
-      <div class="fila"><span class="meta">Precio c/u</span><b>${plata(v.precioUnitario)}</b></div>
-      <div class="fila"><span class="meta">Medio de pago</span><b>${esc(v.medioPago)}</b></div>
-      <div class="fila"><span class="meta">Cliente</span><b>${esc(v.cliente || "—")}</b></div>
-      <div class="fila"><span class="meta">Vendió</span><b>${esc(v.vendedor)}</b></div>
-      ${v.costoUnitario > 0 ? `<div class="fila"><span class="meta">Ganancia</span><b>${plata((v.precioUnitario - v.costoUnitario) * v.cantidad)} (${fmtPct(pctSobreCosto(v.precioUnitario, v.costoUnitario))})</b></div>` : ""}
-      <div class="fila" style="margin-top:8px"><span class="meta">Total</span><span class="grande" style="font-size:22px">${plata(v.total)}</span></div>
+    <h2>${items.length === 1 ? esc(v0.producto) : "Pedido"}</h2>
+    <p class="sub">${new Date(v0.ts).toLocaleString("es-AR")}</p>
+    <div class="caja-items">
+      ${items.map((i) => `<div class="item-carrito">
+        ${insignia(i.equipo, 30)}
+        <div class="ic-cuerpo"><div class="nombre" style="font-size:15px">${esc(i.producto)}</div>
+          <div class="meta">Talle ${esc(i.talle)} · ${i.cantidad} × ${plata(i.precioUnitario)}${i.descuento ? ` · desc. ${plata(i.descuento)}` : ""}</div></div>
+        <b>${plata(i.total)}</b>
+        ${items.length > 1 ? `<button class="icono-btn" data-p="anular-uno" data-v="${i.id}" aria-label="Anular esta">${icono("x", 18)}</button>` : ""}
+      </div>`).join("")}
     </div>
-    <button class="boton sec" id="vv-cerrar">Cerrar</button>
-    <button class="boton peligro" id="vv-anular">Anular venta (devuelve el stock)</button>`);
-  $("#vv-cerrar").onclick = cerrarModal;
-  $("#vv-anular").onclick = async () => {
-    if (await confirmar("¿Anular esta venta?", `Se borra la venta y vuelve ${v.cantidad} talle ${esc(v.talle)} al stock.`, "Anular venta", true)) {
-      E.db.anularVenta(v); toast("Venta anulada, stock devuelto");
+    <div class="resumen">
+      <div class="fila"><span class="meta">Medio de pago</span><b>${esc(v0.medioPago)}</b></div>
+      <div class="fila"><span class="meta">Cliente</span><b>${esc(v0.cliente || "—")}</b></div>
+      <div class="fila"><span class="meta">Vendió</span><b>${esc(v0.vendedor)}</b></div>
+      ${desc ? `<div class="fila"><span class="meta">Descuento</span><b>-${plata(desc)}</b></div>` : ""}
+      ${ganTotal !== null ? `<div class="fila"><span class="meta">Ganancia</span><b>${plata(ganTotal)}</b></div>` : ""}
+      <div class="fila" style="margin-top:8px;align-items:center"><span class="meta">Total</span><span class="grande" style="font-size:22px">${plata(total)}</span></div>
+    </div>
+    <button class="boton sec" data-p="cerrar">Cerrar</button>
+    <button class="boton peligro" data-p="anular-todo">${icono("undo-2", 18)} Anular ${items.length > 1 ? "pedido completo" : "venta"} (devuelve el stock)</button>`);
+  $("#modal-caja").onclick = async (ev) => {
+    const b = ev.target.closest("[data-p]"); if (!b) return;
+    if (b.dataset.p === "cerrar") { cerrarModal(); return; }
+    if (b.dataset.p === "anular-todo") {
+      if (await confirmar("¿Anular?", `Se borra${items.length > 1 ? " el pedido completo" : " la venta"} y vuelve${unidades(items) === 1 ? "" : "n"} ${plural(unidades(items), "camiseta")} al stock.`, "Anular", true)) {
+        E.db.anularVentas(items); toast("Anulado, el stock volvió");
+      }
     }
+    if (b.dataset.p === "anular-uno") {
+      const v = items.find((i) => i.id === b.dataset.v);
+      if (v && await confirmar("¿Anular esta camiseta?", `${esc(v.producto)} talle ${esc(v.talle)} vuelve al stock. El resto del pedido queda igual.`, "Anular", true)) {
+        E.db.anularVentas([v]); toast("Anulada, el stock volvió");
+        setTimeout(() => verPedido(pedidoId), 50);
+      }
+    }
+  };
+}
+const unidades = (items) => items.reduce((a, i) => a + i.cantidad, 0);
+
+// ---------- Cierre de caja ----------
+function modalCierre() {
+  const hoy = E.ventas.filter((v) => enPeriodo(v, "hoy"));
+  const total = hoy.reduce((a, v) => a + v.total, 0);
+  const pedidos = agruparPedidos(hoy).length;
+  const porMedio = Object.fromEntries(MEDIOS_DE_PAGO.map((m) => [m, hoy.filter((v) => v.medioPago === m).reduce((a, v) => a + v.total, 0)]));
+  const porVendedor = {};
+  for (const v of hoy) porVendedor[v.vendedor] = (porVendedor[v.vendedor] || 0) + v.total;
+  const vendidas = {};
+  for (const v of hoy) { const k = `${v.producto} (${v.talle})`; vendidas[k] = (vendidas[k] || 0) + v.cantidad; }
+  const gan = hoy.map(gananciaVenta).filter((g) => g !== null).reduce((a, g) => a + g, 0);
+  const anteriores = [...E.cierres].sort((a, b) => b.ts - a.ts).slice(0, 8);
+  let inicial = "", contado = "";
+
+  const calc = () => {
+    const ini = numero($("#k-inicial")?.value ?? inicial) || 0;
+    const esperado = ini + porMedio["Efectivo"];
+    const cont = $("#k-contado")?.value ?? contado;
+    const dif = cont === "" ? null : (numero(cont) || 0) - esperado;
+    return { ini, esperado, cont: cont === "" ? null : numero(cont) || 0, dif };
+  };
+  const pintarDif = () => {
+    const { esperado, dif } = calc();
+    $("#k-esperado").textContent = plata(esperado);
+    const d = $("#k-dif");
+    if (dif === null) { d.innerHTML = ""; return; }
+    d.innerHTML = dif === 0 ? `<span style="color:var(--acento)">${icono("circle-check", 16)} La caja cierra justo</span>`
+      : `<span style="color:${dif > 0 ? "var(--alerta)" : "var(--peligro)"}">${icono("triangle-alert", 16)} ${dif > 0 ? "Sobran" : "Faltan"} ${plata(Math.abs(dif))}</span>`;
+  };
+  const resumenTexto = () => {
+    const { ini, esperado, cont, dif } = calc();
+    const f = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "2-digit", month: "2-digit" });
+    let t = `CIERRE DE CAJA · ES CÁBALA\n${f}\n\n`;
+    t += `Total vendido: ${plata(total)}\nCamisetas: ${unidades(hoy)} · Ventas: ${pedidos}\n`;
+    if (gan) t += `Ganancia: ${plata(gan)}\n`;
+    t += `\nPOR MEDIO DE PAGO\n` + MEDIOS_DE_PAGO.map((m) => `${m}: ${plata(porMedio[m])}`).join("\n");
+    t += `\n\nEFECTIVO\nCambio inicial: ${plata(ini)}\nEsperado en caja: ${plata(esperado)}`;
+    if (cont !== null) t += `\nContado: ${plata(cont)}\nDiferencia: ${dif === 0 ? "cierra justo" : (dif > 0 ? "+" : "-") + plata(Math.abs(dif))}`;
+    t += `\n\nPOR VENDEDOR\n` + Object.entries(porVendedor).map(([k, v]) => `${k}: ${plata(v)}`).join("\n");
+    t += `\n\nVENDIDO\n` + Object.entries(vendidas).map(([k, n]) => `${n} × ${k}`).join("\n");
+    return t;
+  };
+
+  abrirModal(`
+    <h2>${icono("lock", 22)} Cierre de caja</h2>
+    <p class="sub">Hoy, ${new Date().toLocaleDateString("es-AR", { weekday: "long", day: "2-digit", month: "2-digit" })}</p>
+    <div class="kpis">
+      <div class="kpi destacado"><div class="v">${plata(total)}</div><div class="l">Vendido hoy</div></div>
+      <div class="kpi"><div class="v">${unidades(hoy)}</div><div class="l">${plural(pedidos, "venta")}</div></div>
+    </div>
+    <h3>Por medio de pago</h3>
+    ${MEDIOS_DE_PAGO.map((m) => `<div class="fila linea"><span>${icono({ "Transferencia": "landmark", "Mercado Pago": "smartphone", "Efectivo": "banknote" }[m] || "wallet", 16)} ${esc(m)}</span><b>${plata(porMedio[m])}</b></div>`).join("")}
+
+    <h3>Efectivo en caja</h3>
+    <label class="lbl">¿Con cuánto cambio arrancaron?</label>
+    <input class="campo" id="k-inicial" inputmode="numeric" placeholder="Ej: 10000">
+    <div class="fila linea" style="margin-top:10px"><span>Tendría que haber</span><b id="k-esperado">${plata(porMedio["Efectivo"])}</b></div>
+    <label class="lbl">¿Cuánto efectivo contaron?</label>
+    <input class="campo" id="k-contado" inputmode="numeric" placeholder="Contá la plata y ponelo acá">
+    <div id="k-dif" style="margin-top:8px;font-weight:700"></div>
+
+    ${Object.keys(porVendedor).length ? `<h3>Por vendedor</h3>${Object.entries(porVendedor).map(([k, v]) => `<div class="fila linea"><span>${icono("user", 16)} ${esc(k)}</span><b>${plata(v)}</b></div>`).join("")}` : ""}
+    ${Object.keys(vendidas).length ? `<h3>Lo que se vendió</h3>${Object.entries(vendidas).map(([k, n]) => `<div class="meta" style="padding:3px 0">${n} × ${esc(k)}</div>`).join("")}` : ""}
+
+    <div style="height:16px"></div>
+    <button class="boton" id="k-guardar">${icono("check", 20)} Guardar cierre</button>
+    <button class="boton sec" id="k-copiar">${icono("clipboard-copy", 18)} Copiar resumen para WhatsApp</button>
+    <button class="boton sec" id="k-cerrar">Cerrar</button>
+
+    ${anteriores.length ? `<h3>Cierres anteriores</h3>${anteriores.map((c) => `<div class="fila linea"><span>${new Date(c.ts).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" })} · ${esc(c.quien)}</span>
+      <span><b>${plata(c.total)}</b>${c.diferencia ? ` <span class="meta" style="color:${c.diferencia > 0 ? "var(--alerta)" : "var(--peligro)"}">(${c.diferencia > 0 ? "+" : "-"}${plata(Math.abs(c.diferencia))})</span>` : ""}</span></div>`).join("")}` : ""}
+  `);
+  $("#k-inicial").oninput = pintarDif;
+  $("#k-contado").oninput = pintarDif;
+  $("#k-cerrar").onclick = cerrarModal;
+  $("#k-copiar").onclick = () => copiarTexto(resumenTexto(), "Resumen copiado");
+  $("#k-guardar").onclick = () => {
+    const { ini, esperado, cont, dif } = calc();
+    E.db.guardarCierre({
+      ts: Date.now(), fecha: new Date().toISOString(), quien: E.vendedor || "Sin nombre",
+      total, camisetas: unidades(hoy), ventas: pedidos, ganancia: gan, porMedio,
+      efectivoInicial: ini, efectivoEsperado: esperado, efectivoContado: cont, diferencia: dif || 0,
+    });
+    cerrarModal(); toast(ok("Cierre guardado"));
   };
 }
 
@@ -704,13 +1109,14 @@ function sumarPor(lista, clave, valor) {
 function vistaReportes() {
   const lista = E.ventas.filter((v) => enPeriodo(v, E.periodoReportes));
   const total = lista.reduce((a, v) => a + v.total, 0);
-  const unidades = lista.reduce((a, v) => a + v.cantidad, 0);
+  const unid = lista.reduce((a, v) => a + v.cantidad, 0);
   const conCosto = lista.filter((v) => v.costoUnitario > 0);
-  const ganancia = conCosto.reduce((a, v) => a + (v.precioUnitario - v.costoUnitario) * v.cantidad, 0);
+  const ganancia = conCosto.reduce((a, v) => a + gananciaVenta(v), 0);
   const costoVendido = conCosto.reduce((a, v) => a + v.costoUnitario * v.cantidad, 0);
   const pctProm = costoVendido > 0 ? Math.round((ganancia / costoVendido) * 100) : null;
   const sinCosto = lista.length - conCosto.length;
   const inversion = E.productos.reduce((a, p) => a + disponible(p) * (p.costo || 0), 0);
+  const descuentos = lista.reduce((a, v) => a + (v.descuento || 0), 0);
   const valorStock = E.productos.reduce((a, p) => a + disponible(p) * (p.precio || 0), 0);
   const unidStock = E.productos.reduce((a, p) => a + disponible(p), 0);
   const agotados = ordenarProductos(E.productos.filter((p) => totalStock(p) <= 0));
@@ -719,10 +1125,11 @@ function vistaReportes() {
     <div class="kpis">
       <div class="kpi destacado"><div class="v">${plata(total)}</div><div class="l">Facturado</div></div>
       <div class="kpi destacado"><div class="v">${conCosto.length ? plata(ganancia) : "—"}</div><div class="l">Ganancia${pctProm !== null ? ` (${fmtPct(pctProm)})` : ""}</div></div>
-      <div class="kpi"><div class="v">${unidades}</div><div class="l">Camisetas vendidas</div></div>
+      <div class="kpi"><div class="v">${unid}</div><div class="l">Camisetas vendidas</div></div>
       <div class="kpi"><div class="v">${unidStock}</div><div class="l">En stock (${plata(valorStock)})</div></div>
     </div>
-    ${sinCosto ? `<p class="meta" style="margin-top:10px">ℹ ${sinCosto} venta${sinCosto === 1 ? "" : "s"} sin costo cargado no entra${sinCosto === 1 ? "" : "n"} en la ganancia. Cargá los costos en Stock → 💰 Costos y ganancia.</p>` : ""}
+    ${descuentos ? `<p class="meta" style="margin-top:10px">Descuentos hechos: <b>${plata(descuentos)}</b></p>` : ""}
+    ${sinCosto ? `<p class="meta" style="margin-top:10px">${icono("info", 14)} ${plural(sinCosto, "venta")} sin costo cargado no entra${sinCosto === 1 ? "" : "n"} en la ganancia. Cargá los costos en Stock → Costos.</p>` : ""}
     ${inversion ? `<p class="meta" style="margin-top:6px">Plata invertida en el stock actual: <b>${plata(inversion)}</b></p>` : ""}`;
 
   if (lista.length) {
@@ -735,9 +1142,8 @@ function vistaReportes() {
   } else {
     html += `<div class="vacio">No hay ventas en este período.</div>`;
   }
-
   html += `<h3>Sin stock (${agotados.length})</h3>`;
-  html += agotados.length ? agotados.map((p) => `<div class="meta" style="padding:3px 0">• ${esc(nombre(p))}</div>`).join("") : `<div class="meta">Ninguno 🎉</div>`;
+  html += agotados.length ? agotados.map((p) => `<div class="meta" style="padding:3px 0">• ${esc(nombre(p))}</div>`).join("") : `<div class="meta">Ninguno</div>`;
   return html;
 }
 
@@ -747,7 +1153,7 @@ function vistaReportes() {
 function modalAjustes() {
   const local = E.db?.modo === "local";
   abrirModal(`
-    <h2>Ajustes</h2>
+    <h2>${icono("settings", 22)} Ajustes</h2>
     <label class="lbl">Tu nombre (aparece en las ventas que hagas desde este celular)</label>
     <input class="campo" id="a-nombre" value="${esc(E.vendedor)}" placeholder="Ej: Valentin">
     <div style="height:12px"></div>
@@ -757,9 +1163,9 @@ function modalAjustes() {
     <p class="meta">${local
       ? "Estás en <b>MODO PRUEBA</b>: los datos se guardan solo en este dispositivo. Para compartir el stock entre los 3, completá firebase-config.js."
       : `Estás en <b>MODO COMPARTIDO</b> como <b>${esc(E.db.auth.currentUser?.email || "")}</b>. Funciona sin internet y se sincroniza solo.`}</p>
-    <button class="boton sec" id="a-backup">⬇ Descargar copia de seguridad</button>
+    <button class="boton sec" id="a-backup">${icono("download", 18)} Descargar copia de seguridad</button>
     ${!E.productos.length ? `<button class="boton sec" id="a-inicial">Cargar el stock inicial (27/11)</button>` : ""}
-    ${local ? `<button class="boton peligro" id="a-reset">Borrar todo y volver al stock inicial</button>` : ""}
+    ${local ? `<button class="boton peligro" id="a-reset">${icono("trash-2", 18)} Borrar todo y volver al stock inicial</button>` : ""}
     ${!local ? `<button class="boton peligro" id="a-salir">Cerrar sesión</button>` : ""}
     <button class="boton sec" id="a-cerrar" style="margin-top:18px">Cerrar</button>`);
 
@@ -767,21 +1173,22 @@ function modalAjustes() {
   $("#a-guardar").onclick = () => {
     E.vendedor = $("#a-nombre").value.trim();
     guardarLocal("escabala_vendedor", E.vendedor);
-    cerrarModal(); toast("✅ Nombre guardado");
+    cerrarModal(); toast(ok("Nombre guardado"));
   };
   $("#a-backup").onclick = () => {
-    const blob = new Blob([JSON.stringify({ fecha: new Date().toISOString(), productos: E.productos, ventas: E.ventas }, null, 2)], { type: "application/json" });
+    const datos = { fecha: new Date().toISOString(), productos: E.productos, ventas: E.ventas, equipos: E.equipos, cierres: E.cierres };
+    const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `escabala-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   };
   const ini = $("#a-inicial");
-  if (ini) ini.onclick = () => { E.db.cargarInicial(); cerrarModal(); toast("✅ Stock inicial cargado"); };
+  if (ini) ini.onclick = () => { E.db.cargarInicial(); cerrarModal(); toast(ok("Stock inicial cargado")); };
   const reset = $("#a-reset");
   if (reset) reset.onclick = async () => {
-    if (await confirmar("¿Borrar todo?", "Se borran las ventas de prueba y el stock vuelve al del 27/11.", "Borrar todo", true)) {
-      localStorage.removeItem("escabala_ventas"); localStorage.removeItem("escabala_productos");
+    if (await confirmar("¿Borrar todo?", "Se borran las ventas, cierres, fotos y ajustes de prueba, y el stock vuelve al del 27/11.", "Borrar todo", true)) {
+      ["escabala_ventas", "escabala_productos", "escabala_equipos", "escabala_cierres"].forEach((k) => localStorage.removeItem(k));
       location.reload();
     }
   };
@@ -792,7 +1199,7 @@ function modalAjustes() {
 function pedirNombreSiFalta() {
   if (E.vendedor) return;
   abrirModal(`
-    <h2>¡Hola! 👋</h2>
+    <h2>¡Hola!</h2>
     <p class="sub" style="margin:0 0 14px">¿Cómo te llamás? Así cada venta queda registrada con quién la hizo.</p>
     <input class="campo" id="pn" placeholder="Tu nombre">
     <div style="height:12px"></div>
@@ -807,8 +1214,8 @@ function pedirNombreSiFalta() {
 //  LOGIN (solo modo compartido)
 // ============================================================
 function vistaLogin() {
-  document.body.classList.add("sin-tabs");
   $("#tabs").style.display = "none";
+  $("#barra-carrito").classList.add("oculto");
   $("#vista").innerHTML = `
     <div class="login">
       <img class="logo-grande" src="icons/logo.png" alt="Es Cábala">
@@ -832,80 +1239,104 @@ function vistaLogin() {
 // ============================================================
 //  RENDER Y EVENTOS
 // ============================================================
+function pintarTabs() {
+  const tabs = [["vender", "shopping-cart", "Vender"], ["stock", "shirt", "Stock"], ["ventas", "receipt", "Ventas"], ["reportes", "chart-column", "Reportes"]];
+  $("#tabs").innerHTML = tabs.map(([id, ic, txt]) => `<button data-tab="${id}" class="${E.tab === id ? "activo" : ""}">
+    ${icono(ic, 22)}${txt}${id === "vender" && E.carrito.length ? `<i class="punto">${unidadesCarrito()}</i>` : ""}</button>`).join("");
+}
+
 function render() {
   if (!E.cargado) { $("#vista").innerHTML = `<div class="vacio">Cargando…</div>`; return; }
   $("#tabs").style.display = "";
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("activo", b.dataset.tab === E.tab));
+  pintarTabs();
   const vistas = { vender: vistaVender, stock: vistaStock, ventas: vistaVentas, reportes: vistaReportes };
   $("#vista").innerHTML = vistas[E.tab]();
+  pintarBarraCarrito();
   pintarEstado();
 }
 
 document.addEventListener("click", (ev) => {
   const tab = ev.target.closest("#tabs button");
-  if (tab) { E.tab = tab.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  if (tab) { E.tab = tab.dataset.tab; if (E.tab !== "vender") E.cobrando = false; render(); window.scrollTo(0, 0); return; }
 
   const el = ev.target.closest("[data-acc]");
   if (!el || el.disabled) return;
   const v = el.dataset.v, V = E.venta;
+  let arriba = false;
   switch (el.dataset.acc) {
-    case "v-equipo": V.equipo = v; break;
-    case "v-producto": V.productoId = v; V.talle = null; V.cantidad = 1; V.precio = null; break;
+    case "v-equipo": V.equipo = v; arriba = true; break;
+    case "v-producto": V.productoId = v; V.talle = null; V.cantidad = 1; V.precio = null; arriba = true; break;
     case "v-atras":
       if (V.productoId) { V.productoId = null; V.talle = null; V.precio = null; }
       else V.equipo = null;
-      break;
+      arriba = true; break;
     case "v-talle": V.talle = v; V.cantidad = 1; break;
     case "v-menos": V.cantidad = Math.max(1, V.cantidad - 1); break;
     case "v-mas": V.cantidad += 1; break;
-    case "v-medio": V.medio = v; break;
-    case "v-confirmar": confirmarVenta(); return;
+    case "v-agregar-seguir":
+      if (agregarAlCarrito()) toast(ok("Agregada al carrito"));
+      arriba = true; break;
+    case "v-agregar-cobrar":
+      if (agregarAlCarrito()) E.cobrando = true;
+      arriba = true; break;
+    case "ir-cobrar": E.cobrando = true; arriba = true; break;
+    case "c-volver": E.cobrando = false; arriba = true; break;
+    case "c-quitar": E.carrito = E.carrito.filter((i) => i.key !== v); break;
+    case "c-tipodesc": E.cobro.tipoDesc = v; E.cobro.valorDesc = ""; break;
+    case "c-medio": E.cobro.medio = v; break;
+    case "c-confirmar": confirmarCobro(); return;
+    case "c-vaciar": E.carrito = []; E.cobrando = false; E.cobro = nuevoCobro(); toast("Carrito vacío"); arriba = true; break;
     case "s-filtro": E.filtroStock = v; break;
     case "s-editar": modalEditar(v); return;
+    case "s-equipo": modalEquipo(v); return;
     case "s-ingreso": modalIngreso(); return;
+    case "s-ordenar": modalOrdenar(); return;
     case "s-nombres": modalNombres(); return;
     case "s-costos": modalCostos(); return;
-    case "s-copiar": copiarStock(); return;
+    case "s-copiar": copiarTexto(textoStock(), "Lista copiada, pegala en WhatsApp"); return;
     case "ve-periodo": E.periodoVentas = v; break;
-    case "ve-ver": verVenta(v); return;
+    case "ve-ver": verPedido(v); return;
+    case "ve-cierre": modalCierre(); return;
     case "r-periodo": E.periodoReportes = v; break;
     default: return;
   }
   render();
-  if (["v-equipo", "v-producto", "v-atras"].includes(el.dataset.acc)) window.scrollTo(0, 0);
+  if (arriba) window.scrollTo(0, 0);
 });
 
-// Campos de la venta que se escriben (no repintan todo para no perder el foco)
-function actualizarGanEdit() {
-  const g = $("#e-gan"); if (g) g.innerHTML = textoGanancia(numero($("#e-precio").value), numero($("#e-costo").value));
-}
+// Campos que se escriben (no repintan todo, para no perder el foco)
 document.addEventListener("input", (ev) => {
-  if (["e-precio", "e-costo"].includes(ev.target.id)) actualizarGanEdit();
-  if (["i-precio", "i-costo"].includes(ev.target.id)) {
+  const id = ev.target.id;
+  if (["e-precio", "e-costo"].includes(id)) actualizarGanEdit();
+  if (["i-precio", "i-costo"].includes(id)) {
     const g = $("#i-gan"); if (g) g.innerHTML = textoGanancia(numero($("#i-precio").value), numero($("#i-costo").value));
   }
-  const V = E.venta;
-  if (ev.target.id === "v-cliente") V.cliente = ev.target.value;
-  if (ev.target.id === "v-precio") {
-    const n = numero(ev.target.value);
+  if (id === "c-cliente") E.cobro.cliente = ev.target.value;
+  if (id === "c-desc") { E.cobro.valorDesc = ev.target.value; actualizarTotalesCobro(); }
+  if (id === "v-precio") {
+    const V = E.venta, n = numero(ev.target.value);
     V.precio = Number.isFinite(n) ? n : 0;
     const t = $("#v-total"); if (t) t.textContent = plata(V.precio * V.cantidad);
-    const btn = document.querySelector('[data-acc="v-confirmar"]');
     const p = prod(V.productoId);
-    if (btn && p) btn.disabled = !(V.talle && V.medio && V.precio > 0 && V.cantidad <= (p.stock[V.talle] || 0));
+    const ok2 = p && V.talle && V.precio > 0 && V.cantidad <= libre(p, V.talle);
+    document.querySelectorAll('[data-acc="v-agregar-cobrar"],[data-acc="v-agregar-seguir"]').forEach((b) => (b.disabled = !ok2));
   }
 });
 
 $("#modal").addEventListener("click", (ev) => { if (ev.target.id === "modal") cerrarModal(); });
+$("#btn-ajustes").innerHTML = icono("settings", 22);
 $("#btn-ajustes").onclick = () => { if (E.cargado) modalAjustes(); };
 
-function recibirDatos({ productos, ventas, pendientes }) {
-  E.productos = productos; E.ventas = ventas; E.pendientes = pendientes;
+function recibirDatos({ productos, ventas, equipos: eqs, cierres, pendientes }) {
+  E.productos = productos || []; E.ventas = ventas || []; E.equipos = eqs || []; E.cierres = cierres || [];
+  E.pendientes = pendientes;
+  // saca del carrito lo que ya no existe
+  E.carrito = E.carrito.filter((i) => prod(i.productoId));
   const primera = !E.cargado;
   E.cargado = true;
-  // Si estoy escribiendo en un campo de la pantalla de venta, no repinto (para no perder lo escrito)
+  // Si estoy escribiendo en un campo de la pantalla, no repinto (para no perder lo escrito)
   const activo = document.activeElement;
-  if (!primera && activo && ["v-precio", "v-cliente"].includes(activo.id)) { pintarEstado(); return; }
+  if (!primera && activo && ["v-precio", "c-cliente", "c-desc"].includes(activo.id)) { pintarEstado(); return; }
   render();
   if (primera) pedirNombreSiFalta();
 }
@@ -926,7 +1357,6 @@ async function arrancar() {
     }
     E.db.alCambiarUsuario(async (usuario) => {
       if (!usuario) { E.cargado = false; vistaLogin(); pintarEstado(); return; }
-      if (!E.vendedor) { E.vendedor = ""; }
       E.cargado = false; render();
       await E.db.iniciar(recibirDatos);
     });

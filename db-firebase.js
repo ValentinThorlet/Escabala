@@ -20,8 +20,12 @@ export function crearDbFirebase(config) {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });
   const auth = getAuth(app);
-  const colProd = collection(db, "productos");
-  const colVent = collection(db, "ventas");
+  const col = {
+    productos: collection(db, "productos"),
+    ventas: collection(db, "ventas"),
+    equipos: collection(db, "equipos"),
+    cierres: collection(db, "cierres"),
+  };
 
   // Las escrituras NO se esperan (await): sin internet quedarían
   // "colgadas" hasta que vuelva la señal. Firestore las aplica
@@ -41,48 +45,70 @@ export function crearDbFirebase(config) {
     salir: () => { desuscribir.forEach((f) => f()); desuscribir = []; return signOut(auth); },
 
     async iniciar(cb) {
-      let productos = [], ventas = [], pendP = false, pendV = false, listoP = false, listoV = false;
+      const datos = {}, pend = {}, listo = {};
+      const nombres = Object.keys(col);
       const emitir = () => {
-        if (!listoP || !listoV) return;
-        cb({ productos, ventas, pendientes: pendP || pendV });
+        if (!nombres.every((n) => listo[n])) return;
+        cb({ ...datos, pendientes: nombres.some((n) => pend[n]) });
       };
-      desuscribir.push(onSnapshot(colProd, { includeMetadataChanges: true }, (snap) => {
-        productos = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-        pendP = snap.metadata.hasPendingWrites; listoP = true; emitir();
-      }, (e) => console.error(e)));
-      desuscribir.push(onSnapshot(colVent, { includeMetadataChanges: true }, (snap) => {
-        ventas = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-        pendV = snap.metadata.hasPendingWrites; listoV = true; emitir();
-      }, (e) => console.error(e)));
+      for (const n of nombres) {
+        desuscribir.push(onSnapshot(col[n], { includeMetadataChanges: true }, (snap) => {
+          datos[n] = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          pend[n] = snap.metadata.hasPendingWrites; listo[n] = true; emitir();
+        }, (e) => console.error(n, e)));
+      }
     },
 
-    registrarVenta(v) {
+    registrarPedido(items) {
       const b = writeBatch(db);
-      b.set(doc(colVent), v);
-      b.update(doc(colProd, v.productoId), { [`stock.${v.talle}`]: increment(-v.cantidad) });
+      for (const v of items) {
+        const { id, ...datos } = v;
+        b.set(doc(col.ventas, id), datos);
+        b.update(doc(col.productos, v.productoId), { [`stock.${v.talle}`]: increment(-v.cantidad) });
+      }
       enviar(b.commit());
     },
-    anularVenta(v) {
+    anularVentas(items) {
       const b = writeBatch(db);
-      b.delete(doc(colVent, v.id));
-      b.update(doc(colProd, v.productoId), { [`stock.${v.talle}`]: increment(v.cantidad) });
+      for (const v of items) {
+        b.delete(doc(col.ventas, v.id));
+        b.update(doc(col.productos, v.productoId), { [`stock.${v.talle}`]: increment(v.cantidad) });
+      }
       enviar(b.commit());
     },
     ajustarStock(id, cambios) {
       const upd = {};
       for (const [t, n] of Object.entries(cambios)) if (n) upd[`stock.${t}`] = increment(n);
-      if (Object.keys(upd).length) enviar(updateDoc(doc(colProd, id), upd));
+      if (Object.keys(upd).length) enviar(updateDoc(doc(col.productos, id), upd));
     },
-    editarProducto(id, datos) { enviar(updateDoc(doc(colProd, id), datos)); },
-    agregarProducto(p) { enviar(setDoc(doc(colProd), p)); },
-    eliminarProducto(id) { enviar(deleteDoc(doc(colProd, id))); },
+    editarProducto(id, datos) { enviar(updateDoc(doc(col.productos, id), datos)); },
+    agregarProducto(p) { enviar(setDoc(doc(col.productos), p)); },
+    eliminarProducto(id) { enviar(deleteDoc(doc(col.productos, id))); },
     cargarInicial() {
       const b = writeBatch(db);
-      for (const p of STOCK_INICIAL) {
-        const { id, ...datos } = p;
-        b.set(doc(colProd, id), datos);
+      for (const p of STOCK_INICIAL) { const { id, ...datos } = p; b.set(doc(col.productos, id), datos); }
+      enviar(b.commit());
+    },
+
+    guardarEquipo(slug, datos) { enviar(setDoc(doc(col.equipos, slug), datos, { merge: true })); },
+    renombrarEquipo(slugViejo, slugNuevo, nombreViejo, nombreNuevo, productosIds, meta) {
+      const b = writeBatch(db);
+      for (const id of productosIds) b.update(doc(col.productos, id), { equipo: nombreNuevo });
+      if (meta && slugViejo !== slugNuevo) {
+        const { id, ...datos } = meta;
+        b.set(doc(col.equipos, slugNuevo), { ...datos, nombre: nombreNuevo }, { merge: true });
+        b.delete(doc(col.equipos, slugViejo));
+      } else if (meta) {
+        b.set(doc(col.equipos, slugNuevo), { nombre: nombreNuevo }, { merge: true });
       }
       enviar(b.commit());
     },
+    guardarOrden(ordenProductos, ordenEquipos) {
+      const b = writeBatch(db);
+      for (const { id, orden } of ordenProductos) b.update(doc(col.productos, id), { orden });
+      for (const { slug, nombre, orden } of ordenEquipos) b.set(doc(col.equipos, slug), { nombre, orden }, { merge: true });
+      enviar(b.commit());
+    },
+    guardarCierre(c) { enviar(setDoc(doc(col.cierres), c)); },
   };
 }
