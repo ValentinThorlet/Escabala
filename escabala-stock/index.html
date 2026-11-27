@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#132231">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Es Cábala">
+  <title>Es Cábala · Stock</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="marca"><img src="icons/logo.png" alt="Es Cábala">Es Cábala <span>Stock</span></div>
+    <div class="top-der">
+      <span id="estado" class="estado">…</span>
+      <button id="btn-ajustes" class="icono" aria-label="Ajustes"></button>
+    </div>
+  </header>
+
+  <main id="vista"></main>
+
+  <div id="barra-carrito" class="barra-carrito oculto"></div>
+  <nav class="tabs" id="tabs"></nav>
+
+  <div id="modal" class="modal oculto" role="dialog" aria-modal="true">
+    <div class="modal-caja" id="modal-caja"></div>
+  </div>
+  <div id="toast" class="toast oculto"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
