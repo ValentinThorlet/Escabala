@@ -148,25 +148,35 @@ function confirmar(titulo, texto, textoBoton, peligro = false) {
 //  FOTOS: elegir del celular y ACOMODAR (mover + zoom) antes de guardar
 // ------------------------------------------------------------
 // Abre la galería/cámara. Después muestra el recorte para que lo acomoden.
+// El selector queda DENTRO de la página: en iPhone, si está afuera, a veces no avisa qué foto elegiste.
+let selectorFotos = null;
 function elegirImagen(cb, { salida = 600, redonda = false } = {}) {
-  const inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "image/*";
-  inp.onchange = async () => {
-    const f = inp.files?.[0]; if (!f) return;
+  if (!selectorFotos) {
+    selectorFotos = document.createElement("input");
+    selectorFotos.type = "file";
+    selectorFotos.accept = "image/*";
+    selectorFotos.style.cssText = "position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0";
+    document.body.appendChild(selectorFotos);
+  }
+  selectorFotos.value = "";              // permite elegir la misma foto otra vez
+  selectorFotos.onchange = async () => {
+    const f = selectorFotos.files?.[0]; if (!f) return;
+    toast("Abriendo foto…");
     const url = URL.createObjectURL(f);
     const res = await recortarImagen(url, { salida, redonda });
     URL.revokeObjectURL(url);
     if (res) cb(res);
   };
-  inp.click();
+  selectorFotos.click();
 }
 
 // Pantalla de recorte. Devuelve la imagen recortada (JPEG chiquito) o null si cancelan.
 function recortarImagen(src, { salida = 600, redonda = false } = {}) {
   return new Promise((resolver) => {
     const img = new Image();
-    img.onerror = () => { toast("No se pudo abrir esa imagen"); resolver(null); };
+    img.onerror = () => { toast("No se pudo abrir esa foto. Probá con otra, o sacale captura de pantalla y subí la captura."); resolver(null); };
     img.onload = () => {
+      document.getElementById("toast").classList.add("oculto");
       const capa = document.createElement("div");
       capa.className = "recorte";
       capa.innerHTML = `
@@ -315,7 +325,7 @@ function vistaVender() {
   if (!V.productoId) {
     const lista = ordenarProductos(E.productos.filter((p) => p.equipo === V.equipo));
     return `<button class="volver" data-acc="v-atras">${icono("chevron-left", 18)} Equipos</button>
-      <div class="titulo-equipo">${insignia(V.equipo, 36)}<h2>${esc(V.equipo)}</h2></div><p class="sub">Elegí el modelo</p>
+      <div class="titulo-equipo" style="margin-bottom:16px">${insignia(V.equipo, 56)}<div><h2 style="margin:0">${esc(V.equipo)}</h2><div class="meta" style="margin-top:2px">Elegí el modelo</div></div></div>
       ${lista.map((p) => tarjetaProducto(p, "v-producto", libreTotal(p) === 0, true)).join("")}`;
   }
 
