@@ -302,7 +302,7 @@ function vistaVender() {
         ${equipos().map((eq) => {
           const n = E.productos.filter((p) => p.equipo === eq).reduce((a, p) => a + libreTotal(p), 0);
           return `<button class="fila-equipo" data-acc="v-equipo" data-v="${esc(eq)}" ${n ? "" : "disabled"}>
-            ${insignia(eq, 40)}<span class="fe-nombre">${esc(eq)}</span><span class="meta">${n} en stock</span>${icono("chevron-right", 18, "suave")}</button>`;
+            ${insignia(eq, 40) || `<span class="hueco-img" data-acc="v-img-equipo" data-v="${esc(eq)}" role="button" aria-label="Agregar imagen de ${esc(eq)}">${icono("camera", 18)}</span>`}<span class="fe-nombre">${esc(eq)}</span><span class="meta">${n} en stock</span>${icono("chevron-right", 18, "suave")}</button>`;
         }).join("")}
       </div>`;
   }
@@ -1345,6 +1345,9 @@ document.addEventListener("click", (ev) => {
   const v = el.dataset.v, V = E.venta;
   let arriba = false;
   switch (el.dataset.acc) {
+    case "v-img-equipo":
+      elegirImagen((url) => { E.db.guardarEquipo(slug(v), { nombre: v, imagen: url }); toast(ok("Imagen guardada")); }, { salida: 300, redonda: true });
+      return;
     case "v-equipo": V.equipo = v; arriba = true; break;
     case "v-producto": V.productoId = v; V.talle = null; V.cantidad = 1; V.precio = null; arriba = true; break;
     case "v-atras":

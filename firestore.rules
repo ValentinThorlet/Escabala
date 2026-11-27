@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Solo los 3 dueños pueden leer y escribir.
     // Reemplazá estos emails por los de ustedes (los mismos que creen en Authentication).
-    function esDueño() {
+    function esDueno() {
       return request.auth != null && request.auth.token.email in [
         "email1@gmail.com",
         "email2@gmail.com",
@@ -11,7 +11,7 @@ service cloud.firestore {
       ];
     }
     match /{document=**} {
-      allow read, write: if esDueño();
+      allow read, write: if esDueno();
     }
   }
 }

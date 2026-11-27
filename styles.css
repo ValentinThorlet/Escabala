@@ -295,3 +295,7 @@ body.con-carrito .toast { bottom: calc(150px + var(--seguro-abajo)); }
 .rc-marco.redondo::after { border-radius: 50%; box-shadow: 0 0 0 9999px rgba(5,10,18,.55), inset 0 0 0 2px rgba(140,196,236,.8); }
 .rc-zoom { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--suave); }
 .rc-zoom input { flex: 1; accent-color: var(--acento); }
+
+/* Hueco para agregar la imagen del equipo desde Vender */
+.hueco-img { width: 40px; height: 40px; border-radius: 50%; border: 1.5px dashed var(--borde); display: grid; place-items: center; color: var(--suave); flex-shrink: 0; }
+.hueco-img:active { border-color: var(--acento); color: var(--acento); }
