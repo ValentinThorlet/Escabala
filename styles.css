@@ -284,3 +284,14 @@ body.con-carrito .toast { bottom: calc(150px + var(--seguro-abajo)); }
 .opcion { flex-direction: column; gap: 4px; }
 .grilla .opcion small { display: block; }
 .foto-vacia.redonda { width: 110px; height: 110px; border-radius: 50%; }
+
+/* Pantalla para acomodar fotos */
+.recorte { position: fixed; inset: 0; z-index: 80; background: rgba(5,10,18,.88); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.rc-caja { background: var(--fondo); border: 1px solid var(--borde); border-radius: 20px; padding: 18px; width: 100%; max-width: 420px; }
+.rc-titulo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 18px; margin-bottom: 6px; }
+.rc-marco { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 14px; background: #0b1622; touch-action: none; cursor: grab; }
+.rc-marco img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.rc-marco::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 2px rgba(140,196,236,.7); }
+.rc-marco.redondo::after { border-radius: 50%; box-shadow: 0 0 0 9999px rgba(5,10,18,.55), inset 0 0 0 2px rgba(140,196,236,.8); }
+.rc-zoom { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--suave); }
+.rc-zoom input { flex: 1; accent-color: var(--acento); }

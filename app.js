@@ -144,34 +144,111 @@ function confirmar(titulo, texto, textoBoton, peligro = false) {
   });
 }
 
-// Achica una foto del celular para que ocupe poco (≈30–80 KB)
-function comprimirImagen(archivo, max = 480, cuadrada = false, calidad = 0.72) {
-  return new Promise((res, rej) => {
-    const url = URL.createObjectURL(archivo);
-    const img = new Image();
-    img.onload = () => {
-      let sx = 0, sy = 0, sw = img.width, sh = img.height;
-      if (cuadrada) { const l = Math.min(sw, sh); sx = (sw - l) / 2; sy = (sh - l) / 2; sw = sh = l; }
-      const k = Math.min(1, max / Math.max(sw, sh));
-      const c = document.createElement("canvas");
-      c.width = Math.round(sw * k); c.height = Math.round(sh * k);
-      c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      res(c.toDataURL("image/jpeg", calidad));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("No se pudo leer la imagen")); };
-    img.src = url;
-  });
-}
-function elegirImagen(cb, opciones) {
+// ------------------------------------------------------------
+//  FOTOS: elegir del celular y ACOMODAR (mover + zoom) antes de guardar
+// ------------------------------------------------------------
+// Abre la galería/cámara. Después muestra el recorte para que lo acomoden.
+function elegirImagen(cb, { salida = 600, redonda = false } = {}) {
   const inp = document.createElement("input");
   inp.type = "file"; inp.accept = "image/*";
   inp.onchange = async () => {
     const f = inp.files?.[0]; if (!f) return;
-    try { cb(await comprimirImagen(f, opciones.max, opciones.cuadrada)); }
-    catch (e) { toast("No se pudo cargar esa imagen"); }
+    const url = URL.createObjectURL(f);
+    const res = await recortarImagen(url, { salida, redonda });
+    URL.revokeObjectURL(url);
+    if (res) cb(res);
   };
   inp.click();
+}
+
+// Pantalla de recorte. Devuelve la imagen recortada (JPEG chiquito) o null si cancelan.
+function recortarImagen(src, { salida = 600, redonda = false } = {}) {
+  return new Promise((resolver) => {
+    const img = new Image();
+    img.onerror = () => { toast("No se pudo abrir esa imagen"); resolver(null); };
+    img.onload = () => {
+      const capa = document.createElement("div");
+      capa.className = "recorte";
+      capa.innerHTML = `
+        <div class="rc-caja">
+          <div class="rc-titulo">${icono("image", 20)} Acomodá la foto</div>
+          <p class="meta" style="margin:0 0 12px">Arrastrá con el dedo para moverla. Para acercar, usá dos dedos o la barra.</p>
+          <div class="rc-marco ${redonda ? "redondo" : ""}"><img alt="" draggable="false"></div>
+          <div class="rc-zoom">${icono("minus", 18)}<input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">${icono("plus", 18)}</div>
+          <div class="botones-fila">
+            <button class="boton sec" data-r="cancelar">Cancelar</button>
+            <button class="boton" data-r="listo">${icono("check", 20)} Listo</button>
+          </div>
+        </div>`;
+      document.body.appendChild(capa);
+      const marco = capa.querySelector(".rc-marco"), foto = capa.querySelector(".rc-marco img"), barra = capa.querySelector("input[type=range]");
+      foto.src = src;
+      const F = marco.clientWidth;                         // lado del marco en pantalla
+      const base = Math.max(F / img.naturalWidth, F / img.naturalHeight);  // escala para cubrir el marco
+      let zoom = 1, x = 0, y = 0;
+      const escala = () => base * zoom;
+      const limitar = () => {
+        const w = img.naturalWidth * escala(), h = img.naturalHeight * escala();
+        x = Math.min(0, Math.max(F - w, x)); y = Math.min(0, Math.max(F - h, y));
+      };
+      const dibujar = () => {
+        limitar();
+        foto.style.width = img.naturalWidth * escala() + "px";
+        foto.style.height = img.naturalHeight * escala() + "px";
+        foto.style.transform = `translate(${x}px, ${y}px)`;
+      };
+      const cambiarZoom = (nuevo, cx = F / 2, cy = F / 2) => {
+        nuevo = Math.min(4, Math.max(1, nuevo));
+        const px = (cx - x) / escala(), py = (cy - y) / escala();   // punto de la foto bajo el centro
+        zoom = nuevo; x = cx - px * escala(); y = cy - py * escala();
+        barra.value = zoom; dibujar();
+      };
+      // centrada al abrir
+      x = (F - img.naturalWidth * escala()) / 2; y = (F - img.naturalHeight * escala()) / 2;
+      dibujar();
+
+      // mover con un dedo, zoom con dos
+      const punteros = new Map();
+      let distInicial = 0, zoomInicial = 1;
+      marco.addEventListener("pointerdown", (e) => {
+        marco.setPointerCapture(e.pointerId);
+        punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (punteros.size === 2) {
+          const [a, b] = [...punteros.values()];
+          distInicial = Math.hypot(a.x - b.x, a.y - b.y); zoomInicial = zoom;
+        }
+      });
+      marco.addEventListener("pointermove", (e) => {
+        if (!punteros.has(e.pointerId)) return;
+        const antes = punteros.get(e.pointerId);
+        punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (punteros.size === 1) { x += e.clientX - antes.x; y += e.clientY - antes.y; dibujar(); }
+        else if (punteros.size === 2 && distInicial) {
+          const [a, b] = [...punteros.values()];
+          const r = marco.getBoundingClientRect();
+          cambiarZoom(zoomInicial * Math.hypot(a.x - b.x, a.y - b.y) / distInicial, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+        }
+      });
+      const soltar = (e) => { punteros.delete(e.pointerId); if (punteros.size < 2) distInicial = 0; };
+      marco.addEventListener("pointerup", soltar);
+      marco.addEventListener("pointercancel", soltar);
+      marco.addEventListener("wheel", (e) => { e.preventDefault(); cambiarZoom(zoom * (e.deltaY < 0 ? 1.08 : 0.92)); }, { passive: false });
+      barra.addEventListener("input", () => cambiarZoom(Number(barra.value)));
+
+      const terminar = (resultado) => { capa.remove(); resolver(resultado); };
+      capa.querySelector('[data-r="cancelar"]').onclick = () => terminar(null);
+      capa.querySelector('[data-r="listo"]').onclick = () => {
+        const c = document.createElement("canvas");
+        c.width = c.height = salida;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#132231"; ctx.fillRect(0, 0, salida, salida);
+        const lado = F / escala();
+        ctx.drawImage(img, -x / escala(), -y / escala(), lado, lado, 0, 0, salida, salida);
+        terminar(c.toDataURL("image/jpeg", 0.78));
+      };
+    };
+    img.src = src;
+  });
 }
 
 // ============================================================
@@ -436,7 +513,8 @@ function modalEditar(id) {
         ${foto ? `<img src="${foto}" alt="">` : `<div class="foto-vacia">${icono("image", 28)}<span>Sin foto</span></div>`}
         <div>
           <button class="boton sec chico" id="e-foto">${icono("camera", 18)} ${foto ? "Cambiar foto" : "Agregar foto"}</button>
-          ${foto ? `<button class="boton peligro chico" id="e-sinfoto">${icono("trash-2", 16)} Quitar</button>` : ""}
+          ${foto ? `<button class="boton sec chico" id="e-ajustar" style="margin-top:8px">${icono("arrow-up-down", 16)} Acomodar</button>
+          <button class="boton peligro chico" id="e-sinfoto">${icono("trash-2", 16)} Quitar</button>` : ""}
         </div>
       </div>
       <p class="sub" style="margin:14px 0 6px">Sumá lo que llegó o corregí el stock con − y +</p>
@@ -470,7 +548,8 @@ function modalEditar(id) {
     actualizarGanEdit();
 
     document.querySelectorAll("#modal-caja .stepper button").forEach((b) => b.onclick = () => { cambios[b.dataset.t] += Number(b.dataset.d); pintar(); });
-    $("#e-foto").onclick = () => elegirImagen((url) => { foto = url; pintar(); }, { max: 480 });
+    $("#e-foto").onclick = () => elegirImagen((url) => { foto = url; pintar(); }, { salida: 600 });
+    if ($("#e-ajustar")) $("#e-ajustar").onclick = async () => { const r = await recortarImagen(foto, { salida: 600 }); if (r) { foto = r; pintar(); } };
     if ($("#e-sinfoto")) $("#e-sinfoto").onclick = () => { foto = ""; pintar(); };
     $("#e-cancelar").onclick = cerrarModal;
     $("#e-calc").onclick = () => {
@@ -529,13 +608,15 @@ function modalEquipo(nombreEq) {
         <button class="boton sec chico" id="q-img">${icono("camera", 18)} ${imagen ? "Cambiar imagen" : "Subir imagen"}</button>
         ${imagen ? `<button class="boton peligro chico" id="q-sinimg" style="margin-top:0">${icono("trash-2", 16)} Quitar</button>` : ""}
       </div>
-      <p class="meta" style="margin-top:8px">La imagen se recorta en forma de círculo. Elegí una foto o imagen desde el celular.</p>
+      ${imagen ? `<button class="boton sec chico" id="q-ajustar" style="margin-top:10px">${icono("arrow-up-down", 16)} Acomodar imagen</button>` : ""}
+      <p class="meta" style="margin-top:8px">Después de elegirla vas a poder moverla y hacer zoom para que quede bien en el círculo.</p>
       <label class="lbl">Nombre</label><input class="campo" id="q-nombre" value="${esc(nom)}">
       <p class="meta" style="margin-top:6px">Se cambia en ${plural(cantidad, "modelo")}.</p>
       <div style="height:18px"></div>
       <button class="boton" id="q-ok">${icono("check", 20)} Guardar</button>
       <button class="boton sec" id="q-cancelar">Cancelar</button>`);
-    $("#q-img").onclick = () => elegirImagen((url) => { imagen = url; pintar(); }, { max: 256, cuadrada: true });
+    $("#q-img").onclick = () => elegirImagen((url) => { imagen = url; pintar(); }, { salida: 300, redonda: true });
+    if ($("#q-ajustar")) $("#q-ajustar").onclick = async () => { const r = await recortarImagen(imagen, { salida: 300, redonda: true }); if (r) { imagen = r; pintar(); } };
     if ($("#q-sinimg")) $("#q-sinimg").onclick = () => { imagen = ""; pintar(); };
     $("#q-cancelar").onclick = cerrarModal;
     $("#q-ok").onclick = () => {
