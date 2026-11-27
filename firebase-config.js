@@ -1,20 +1,18 @@
 // ============================================================
-//  CONFIGURACIÓN DE FIREBASE
+//  CONFIGURACIÓN DE FIREBASE — proyecto "es-cabala"
 // ============================================================
-// Mientras esto quede vacío (apiKey: ""), la app funciona en
-// "MODO PRUEBA": guarda todo SOLO en el celular donde la abrís.
-//
-// Cuando crees tu proyecto en Firebase, pegá acá los datos que
-// te da Firebase (Configuración del proyecto → Tus apps → Web).
-// Ahí la app pasa a "MODO COMPARTIDO": los 3 celulares ven el
-// mismo stock y funciona sin internet (se sincroniza al volver).
+// Con estos datos la app funciona en "MODO COMPARTIDO": los 3
+// celulares ven el mismo stock y funciona sin internet
+// (se sincroniza solo cuando vuelve la señal).
+// Estos datos no son secretos: la seguridad la dan las reglas
+// de Firestore y los usuarios creados en Authentication.
 // ============================================================
 
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: "",
+  apiKey: "AIzaSyCBYKOFmpxMVG9Ur-swecKlJowMlkHWvUs",
+  authDomain: "es-cabala.firebaseapp.com",
+  projectId: "es-cabala",
+  storageBucket: "es-cabala.firebasestorage.app",
+  messagingSenderId: "353200584162",
+  appId: "1:353200584162:web:6ad2b2302d311200ae75bb",
 };
