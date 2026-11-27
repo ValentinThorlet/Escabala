@@ -298,11 +298,15 @@ function vistaVender() {
   // Paso 1: equipo
   if (!V.equipo) {
     return `<h2>Nueva venta</h2><p class="sub">${E.carrito.length ? "Agregá otra camiseta o tocá Cobrar" : "¿De qué equipo es la camiseta?"}</p>
-      <div class="lista-equipos">
+      <div class="grilla-equipos">
         ${equipos().map((eq) => {
           const n = E.productos.filter((p) => p.equipo === eq).reduce((a, p) => a + libreTotal(p), 0);
-          return `<button class="fila-equipo" data-acc="v-equipo" data-v="${esc(eq)}" ${n ? "" : "disabled"}>
-            ${insignia(eq, 40) || `<span class="hueco-img" data-acc="v-img-equipo" data-v="${esc(eq)}" role="button" aria-label="Agregar imagen de ${esc(eq)}">${icono("camera", 18)}</span>`}<span class="fe-nombre">${esc(eq)}</span><span class="meta">${n} en stock</span>${icono("chevron-right", 18, "suave")}</button>`;
+          const img = metaEquipo(eq)?.imagen;
+          return `<div class="tile-equipo ${n ? "" : "apagado"}" data-acc="${n ? "v-equipo" : "nada"}" data-v="${esc(eq)}" role="button">
+            ${img ? `<img class="tile-img" src="${img}" alt="">`
+              : `<span class="tile-img hueco" data-acc="v-img-equipo" data-v="${esc(eq)}" role="button">${icono("camera", 28)}<small>Agregar imagen</small></span>`}
+            <div class="tile-pie"><b>${esc(eq)}</b><span class="meta">${n ? `${n} en stock` : "Sin stock"}</span></div>
+          </div>`;
         }).join("")}
       </div>`;
   }
@@ -601,22 +605,22 @@ function modalEquipo(nombreEq) {
     abrirModal(`
       <h2>Equipo</h2>
       <div class="vista-insignia">
-        ${imagen ? `<img class="insignia" style="width:110px;height:110px" src="${imagen}" alt="">`
-          : `<div class="foto-vacia redonda">${icono("image", 30)}<span>Sin imagen</span></div>`}
+        ${imagen ? `<img class="insignia" style="width:140px;height:140px" src="${imagen}" alt="">`
+          : `<div class="foto-vacia grande">${icono("image", 30)}<span>Sin imagen</span></div>`}
       </div>
       <div class="botones-fila">
         <button class="boton sec chico" id="q-img">${icono("camera", 18)} ${imagen ? "Cambiar imagen" : "Subir imagen"}</button>
         ${imagen ? `<button class="boton peligro chico" id="q-sinimg" style="margin-top:0">${icono("trash-2", 16)} Quitar</button>` : ""}
       </div>
       ${imagen ? `<button class="boton sec chico" id="q-ajustar" style="margin-top:10px">${icono("arrow-up-down", 16)} Acomodar imagen</button>` : ""}
-      <p class="meta" style="margin-top:8px">Después de elegirla vas a poder moverla y hacer zoom para que quede bien en el círculo.</p>
+      <p class="meta" style="margin-top:8px">Después de elegirla vas a poder moverla y hacer zoom para que quede bien en el cuadrado.</p>
       <label class="lbl">Nombre</label><input class="campo" id="q-nombre" value="${esc(nom)}">
       <p class="meta" style="margin-top:6px">Se cambia en ${plural(cantidad, "modelo")}.</p>
       <div style="height:18px"></div>
       <button class="boton" id="q-ok">${icono("check", 20)} Guardar</button>
       <button class="boton sec" id="q-cancelar">Cancelar</button>`);
-    $("#q-img").onclick = () => elegirImagen((url) => { imagen = url; pintar(); }, { salida: 300, redonda: true });
-    if ($("#q-ajustar")) $("#q-ajustar").onclick = async () => { const r = await recortarImagen(imagen, { salida: 300, redonda: true }); if (r) { imagen = r; pintar(); } };
+    $("#q-img").onclick = () => elegirImagen((url) => { imagen = url; pintar(); }, { salida: 500 });
+    if ($("#q-ajustar")) $("#q-ajustar").onclick = async () => { const r = await recortarImagen(imagen, { salida: 500 }); if (r) { imagen = r; pintar(); } };
     if ($("#q-sinimg")) $("#q-sinimg").onclick = () => { imagen = ""; pintar(); };
     $("#q-cancelar").onclick = cerrarModal;
     $("#q-ok").onclick = () => {
@@ -1346,7 +1350,7 @@ document.addEventListener("click", (ev) => {
   let arriba = false;
   switch (el.dataset.acc) {
     case "v-img-equipo":
-      elegirImagen((url) => { E.db.guardarEquipo(slug(v), { nombre: v, imagen: url }); toast(ok("Imagen guardada")); }, { salida: 300, redonda: true });
+      elegirImagen((url) => { E.db.guardarEquipo(slug(v), { nombre: v, imagen: url }); toast(ok("Imagen guardada")); }, { salida: 500 });
       return;
     case "v-equipo": V.equipo = v; arriba = true; break;
     case "v-producto": V.productoId = v; V.talle = null; V.cantidad = 1; V.precio = null; arriba = true; break;

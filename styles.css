@@ -200,7 +200,7 @@ label.lbl { display: block; font-size: 13px; color: var(--suave); margin: 12px 0
   font-weight: 800; letter-spacing: -.5px; object-fit: cover; line-height: 1;
   font-family: Georgia, "Times New Roman", serif;
 }
-img.insignia { background: var(--panel2); box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
+img.insignia { background: var(--panel2); box-shadow: 0 0 0 1px rgba(255,255,255,.1); border-radius: 24%; }
 
 .lista-equipos { display: flex; flex-direction: column; gap: 10px; }
 .fila-equipo {
@@ -283,7 +283,7 @@ body.con-carrito .toast { bottom: calc(150px + var(--seguro-abajo)); }
 
 .opcion { flex-direction: column; gap: 4px; }
 .grilla .opcion small { display: block; }
-.foto-vacia.redonda { width: 110px; height: 110px; border-radius: 50%; }
+.foto-vacia.grande { width: 140px; height: 140px; border-radius: 24%; }
 
 /* Pantalla para acomodar fotos */
 .recorte { position: fixed; inset: 0; z-index: 80; background: rgba(5,10,18,.88); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -299,3 +299,16 @@ body.con-carrito .toast { bottom: calc(150px + var(--seguro-abajo)); }
 /* Hueco para agregar la imagen del equipo desde Vender */
 .hueco-img { width: 40px; height: 40px; border-radius: 50%; border: 1.5px dashed var(--borde); display: grid; place-items: center; color: var(--suave); flex-shrink: 0; }
 .hueco-img:active { border-color: var(--acento); color: var(--acento); }
+
+/* Vender: tarjetas grandes de equipo */
+.grilla-equipos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile-equipo { background: var(--panel); border: 1px solid var(--borde); border-radius: 18px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+.tile-equipo:active { transform: scale(.98); }
+.tile-equipo.apagado { opacity: .4; }
+.tile-img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--panel2); }
+.tile-img.hueco { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--suave);
+  border-bottom: 1px dashed var(--borde); background: repeating-linear-gradient(135deg, transparent 0 10px, rgba(255,255,255,.02) 10px 20px); }
+.tile-img.hueco small { font-size: 12px; }
+.tile-img.hueco:active { color: var(--acento); }
+.tile-pie { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; }
+.tile-pie b { font-size: 16px; }
