@@ -374,3 +374,36 @@ body.con-carrito .toast { bottom: calc(150px + var(--seguro-abajo)); }
 .visor-img img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
 .toast { width: max-content; max-width: calc(100vw - 32px); min-width: 240px; justify-content: space-between; font-size: 15px; }
 .toast > span { line-height: 1.25; }
+
+.caja-envio { background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 4px 12px 12px; margin-top: 10px; }
+.opcion small { color: var(--acento); font-weight: 700; }
+
+.marcas { display: flex; flex-wrap: wrap; gap: 6px; }
+.marcas:empty { display: none; }
+.marca.envio { background: #1f3550; color: #9fd0ff; }
+.chip.alerta { border-color: var(--alerta); color: var(--alerta); }
+.pend-cuerpo { background: none; border: 0; padding: 0; width: 100%; text-align: left; color: inherit; }
+a.boton { text-decoration: none; }
+
+.ajustes-pct { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.ajustes-pct label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ajustes-pct label > span:first-child { flex: 1; font-size: 15px; }
+.pct-campo { display: flex; align-items: center; gap: 6px; }
+.pct-campo .campo { width: 80px; text-align: center; padding: 10px; }
+.kpi.alerta .v { color: var(--alerta); }
+
+.repo-fila { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.repo-fila.sel { border-color: var(--acento); }
+.repo-check { width: 30px; height: 30px; border-radius: 8px; border: 1.5px solid var(--borde); background: var(--panel2); color: var(--sobre-acento); display: grid; place-items: center; flex-shrink: 0; }
+.repo-fila.sel .repo-check { background: var(--acento); border-color: var(--acento); }
+.repo-txt { flex: 1; min-width: 0; }
+.stepper.chico { gap: 6px; }
+.stepper.chico button { width: 34px; height: 34px; font-size: 16px; border-radius: 10px; }
+.stepper.chico output { font-size: 17px; min-width: 22px; }
+
+.pago-fila { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.mi-ico.chico { width: 34px; height: 34px; border-radius: 10px; }
+.pf-txt { flex: 1; min-width: 0; }
+.pf-txt small, .pf-monto small { display: block; font-size: 12px; color: var(--suave); }
+.pf-monto { text-align: right; }
+.fila.linea > span { flex-wrap: wrap; }

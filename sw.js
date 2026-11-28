@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el celular para que abra SIN internet.
 // Si cambiás algún archivo de la app, subí el número de VERSION.
-const VERSION = "escabala-v15";
+const VERSION = "escabala-v16";
 const ARCHIVOS = [
   "./",
   "./index.html",
@@ -19,6 +19,7 @@ const ARCHIVOS = [
   "./vendor/firebase-app.js",
   "./vendor/firebase-firestore.js",
   "./vendor/firebase-auth.js",
+  "./vendor/xlsx.mini.min.js",
 ];
 
 self.addEventListener("install", (e) => {

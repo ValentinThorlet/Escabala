@@ -7,7 +7,7 @@
 import { initializeApp } from "./vendor/firebase-app.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, onSnapshot, writeBatch, updateDoc, setDoc, deleteDoc, increment, getDoc,
+  collection, doc, onSnapshot, writeBatch, updateDoc, setDoc, deleteDoc, increment, getDoc, arrayUnion,
 } from "./vendor/firebase-firestore.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -25,6 +25,9 @@ export function crearDbFirebase(config) {
     ventas: collection(db, "ventas"),
     equipos: collection(db, "equipos"),
     cierres: collection(db, "cierres"),
+    pedidos: collection(db, "pedidos"),
+    gastos: collection(db, "gastos"),
+    config: collection(db, "config"),
   };
 
   // Las escrituras NO se esperan (await): sin internet quedarían
@@ -59,8 +62,9 @@ export function crearDbFirebase(config) {
       }
     },
 
-    registrarPedido(items) {
+    registrarPedido(items, meta = null) {
       const b = writeBatch(db);
+      if (meta) { const { id, ...datos } = meta; b.set(doc(col.pedidos, id), datos); }
       for (const v of items) {
         const { id, ...datos } = v;
         b.set(doc(col.ventas, id), datos);
@@ -110,6 +114,14 @@ export function crearDbFirebase(config) {
       enviar(b.commit());
     },
     guardarCierre(c) { enviar(setDoc(doc(col.cierres), c)); },
+
+    actualizarPedido(id, datos) { enviar(setDoc(doc(col.pedidos, id), datos, { merge: true })); },
+    // arrayUnion: si dos celulares registran pagos sin señal, se suman los dos
+    agregarPago(id, pago) { enviar(setDoc(doc(col.pedidos, id), { pagos: arrayUnion(pago) }, { merge: true })); },
+    borrarPedido(id) { enviar(deleteDoc(doc(col.pedidos, id))); },
+    guardarGasto(g) { enviar(setDoc(doc(col.gastos), g)); },
+    borrarGasto(id) { enviar(deleteDoc(doc(col.gastos, id))); },
+    guardarConfig(datos) { enviar(setDoc(doc(col.config, "general"), datos, { merge: true })); },
 
     // Comprobantes: colección aparte, se descargan solo cuando alguien los abre
     guardarComprobante(pedidoId, imagen, idsVentas) {

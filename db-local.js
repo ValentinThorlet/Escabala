@@ -7,6 +7,9 @@ const K = {
   equi: "escabala_equipos",
   cier: "escabala_cierres",
   comp: "escabala_comprobantes",
+  pedi: "escabala_pedidos",
+  gast: "escabala_gastos",
+  conf: "escabala_config",
 };
 
 function leer(k, def) {
@@ -27,17 +30,24 @@ export function crearDbLocal() {
   let ventas = leer(K.vent, []);
   let equipos = leer(K.equi, {});      // { slug: {nombre, orden, color1, color2, imagen} }
   let cierres = leer(K.cier, []);
+  let pedidos = leer(K.pedi, {});     // { pedidoId: {tipo, cliente, telefono, envio, pagos[]} }
+  let gastos = leer(K.gast, []);
+  let config = leer(K.conf, {});
   if (productos === null) productos = structuredClone(STOCK_INICIAL);
 
   let avisar = () => {};
   const emitir = () => {
     escribir(K.prod, productos); escribir(K.vent, ventas);
     escribir(K.equi, equipos); escribir(K.cier, cierres);
+    escribir(K.pedi, pedidos); escribir(K.gast, gastos); escribir(K.conf, config);
     avisar({
       productos: structuredClone(productos),
       ventas: structuredClone(ventas),
       equipos: Object.entries(equipos).map(([id, e]) => ({ ...e, id })),
       cierres: structuredClone(cierres),
+      pedidos: Object.entries(pedidos).map(([id, p]) => ({ ...structuredClone(p), id })),
+      gastos: structuredClone(gastos),
+      config: [{ ...config, id: "general" }],
       pendientes: false,
     });
   };
@@ -48,10 +58,17 @@ export function crearDbLocal() {
     modo: "local",
     async iniciar(cb) { avisar = cb; emitir(); },
 
-    registrarPedido(items) {
+    registrarPedido(items, meta = null) {
       for (const v of items) { sumar(v.productoId, v.talle, -v.cantidad); ventas.push(v); }
+      if (meta) { const { id, ...datos } = meta; pedidos[id] = datos; }
       emitir();
     },
+    actualizarPedido(id, datos) { pedidos[id] = { ...(pedidos[id] || {}), ...datos }; emitir(); },
+    agregarPago(id, pago) { const p = pedidos[id] || (pedidos[id] = {}); p.pagos = [...(p.pagos || []), pago]; emitir(); },
+    borrarPedido(id) { delete pedidos[id]; emitir(); },
+    guardarGasto(g) { gastos.push({ ...g, id: uid() }); emitir(); },
+    borrarGasto(id) { gastos = gastos.filter((g) => g.id !== id); emitir(); },
+    guardarConfig(datos) { config = { ...config, ...datos }; emitir(); },
     anularVentas(items) {
       const ids = new Set(items.map((v) => v.id));
       for (const v of ventas) if (ids.has(v.id)) sumar(v.productoId, v.talle, v.cantidad);
