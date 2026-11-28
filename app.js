@@ -1753,7 +1753,7 @@ function vistaReportes() {
     <h3>Cómo se calcula la ganancia</h3>
     <div class="resumen" style="margin-top:0">
       <div class="fila linea"><span>Ganancia de las camisetas${pctProm !== null ? ` <span class="meta">(${fmtPct(pctProm)} sobre el costo)</span>` : ""}</span><b>${plata(r.ganBruta)}</b></div>
-      ${linea(`Comisiones de Mercado Pago${cfg().comisionMP ? "" : ` <span class="meta">(cargá el % en Ajustes)</span>`}`, r.comisiones)}
+      ${cfg().comisionMP || r.comisiones ? linea("Comisiones de Mercado Pago", r.comisiones) : ""}
       ${linea(`Gastos <span class="meta">(Más → Gastos)</span>`, r.totalGastos)}
       ${linea("Envíos que pagamos nosotros", r.enviosNuestros)}
       <div class="fila" style="padding-top:10px"><b>Ganancia neta</b><b style="color:var(--acento);font-size:20px">${plata(r.neta)}</b></div>
@@ -1861,7 +1861,7 @@ function modalAjustes() {
       <label><span>Descuento pagando en efectivo</span><span class="pct-campo"><input class="campo" id="a-def" inputmode="decimal" value="${cfg().descEfectivo || ""}" placeholder="0"><b>%</b></span></label>
       <label><span>Descuento por transferencia</span><span class="pct-campo"><input class="campo" id="a-dtr" inputmode="decimal" value="${cfg().descTransferencia || ""}" placeholder="0"><b>%</b></span></label>
     </div>
-    <p class="meta">La comisión se descuenta sola de la ganancia en cada cobro por Mercado Pago. Los descuentos se aplican solos al elegir el medio de pago (y los podés cambiar en el momento).</p>
+    <p class="meta">Comisión de Mercado Pago: dejala en 0 si cobran por transferencia a MP (sin posnet ni link de pago). Los descuentos se aplican solos al elegir el medio de pago (y los podés cambiar en el momento).</p>
     <button class="boton sec" id="a-pct">Guardar precios y comisiones</button>
 
     <h3>Datos</h3>
