@@ -26,7 +26,7 @@ const E = {
 };
 
 function nuevaVenta() { return { equipo: null, productoId: null, talle: null, cantidad: 1, precio: null }; }
-function nuevoCobro() { return { medio: null, cliente: "", tipoDesc: "ninguno", valorDesc: "" }; }
+function nuevoCobro() { return { medio: null, cliente: "", tipoDesc: "ninguno", valorDesc: "", comprobante: null }; }
 
 // ============================================================
 //  AYUDAS
@@ -124,13 +124,58 @@ function toast(msg, accion = null, ms = 2600) {
 }
 const ok = (msg) => `${icono("circle-check", 18)} ${msg}`;
 
-function abrirModal(html) {
-  $("#modal-caja").onclick = null;
-  $("#modal-caja").innerHTML = html;
+// Ventana que sube desde abajo. Se cierra con la X de arriba, deslizando hacia abajo,
+// o con el botón de abajo. Tocar afuera NO la cierra (para no perder lo que se está cargando).
+const TIENE_CIERRE = /id="[^"]*(cancelar|cerrar)"|data-[a-z]+="(cerrar|cancelar)"|id="c-no"/;
+function abrirModal(html, { sinCerrar = false } = {}) {
+  const caja = $("#modal-caja");
+  caja.onclick = caja.oninput = caja.onchange = caja.onkeydown = null;
+  const arriba = sinCerrar ? "" : `<div class="modal-top"><span class="agarre"></span><button class="cerrar-x" aria-label="Cerrar">${icono("x", 20)}</button></div>`;
+  const abajo = sinCerrar || TIENE_CIERRE.test(html) ? "" : `<button class="boton sec cerrar-abajo">Cerrar</button>`;
+  caja.innerHTML = arriba + html + abajo;
+  caja.style.transform = ""; caja.style.transition = "";
+  $("#modal").dataset.sinCerrar = sinCerrar ? "1" : "";
   $("#modal").classList.remove("oculto");
-  $("#modal-caja").scrollTop = 0;
+  caja.scrollTop = 0;
 }
-function cerrarModal() { $("#modal").classList.add("oculto"); $("#modal-caja").innerHTML = ""; $("#modal-caja").onclick = null; }
+function cerrarModal() {
+  const caja = $("#modal-caja");
+  $("#modal").classList.add("oculto"); caja.innerHTML = ""; caja.onclick = caja.oninput = caja.onchange = caja.onkeydown = null;
+  caja.style.transform = ""; caja.style.transition = "";
+}
+
+// Deslizar hacia abajo para cerrar
+(function () {
+  const modal = document.getElementById("modal"), caja = document.getElementById("modal-caja");
+  let y0 = null, dy = 0, tirando = false;
+  caja.addEventListener("touchstart", (e) => {
+    y0 = null;
+    if (modal.dataset.sinCerrar) return;
+    const t = e.target;
+    if (t.closest(".ordenable, input, textarea, select")) return;
+    if (caja.scrollTop > 2 && !t.closest(".modal-top")) return;
+    y0 = e.touches[0].clientY; dy = 0; tirando = false;
+  }, { passive: true });
+  caja.addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (!tirando && dy < 0) { y0 = null; return; }
+    if (dy > 6) {
+      tirando = true;
+      e.preventDefault();
+      caja.style.transition = "none";
+      caja.style.transform = `translateY(${dy}px)`;
+    }
+  }, { passive: false });
+  caja.addEventListener("touchend", () => {
+    if (y0 === null) return;
+    y0 = null;
+    if (!tirando) return;
+    caja.style.transition = "transform .2s ease";
+    if (dy > 110) { caja.style.transform = "translateY(100%)"; setTimeout(cerrarModal, 180); }
+    else caja.style.transform = "";
+  });
+})();
 
 function confirmar(titulo, texto, textoBoton, peligro = false) {
   return new Promise((res) => {
@@ -150,7 +195,7 @@ function confirmar(titulo, texto, textoBoton, peligro = false) {
 // Abre la galería/cámara. Después muestra el recorte para que lo acomoden.
 // El selector queda DENTRO de la página: en iPhone, si está afuera, a veces no avisa qué foto elegiste.
 let selectorFotos = null;
-function elegirImagen(cb, { salida = 600, redonda = false } = {}) {
+function elegirImagen(cb, { salida = 600, redonda = false, soloCrear = false } = {}) {
   if (!selectorFotos) {
     selectorFotos = document.createElement("input");
     selectorFotos.type = "file";
@@ -158,6 +203,7 @@ function elegirImagen(cb, { salida = 600, redonda = false } = {}) {
     selectorFotos.style.cssText = "position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0";
     document.body.appendChild(selectorFotos);
   }
+  if (soloCrear) return;
   selectorFotos.value = "";              // permite elegir la misma foto otra vez
   selectorFotos.onchange = async () => {
     const f = selectorFotos.files?.[0]; if (!f) return;
@@ -260,6 +306,48 @@ function recortarImagen(src, { salida = 600, redonda = false } = {}) {
     img.src = src;
   });
 }
+
+// ------------------------------------------------------------
+//  COMPROBANTES: foto del comprobante de pago (sin recortar)
+// ------------------------------------------------------------
+function comprimirComprobante(archivo, max = 1400, calidad = 0.72) {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(archivo), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", calidad));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast("No se pudo abrir esa imagen. Probá con una captura de pantalla."); res(null); };
+    img.src = url;
+  });
+}
+function elegirComprobante(cb) {
+  if (!selectorFotos) elegirImagen(null, { soloCrear: true });   // crea el selector si no existe
+  selectorFotos.value = "";
+  selectorFotos.onchange = async () => {
+    const f = selectorFotos.files?.[0]; if (!f) return;
+    toast("Cargando comprobante…");
+    const img = await comprimirComprobante(f);
+    $("#toast").classList.add("oculto");
+    if (img) cb(img);
+  };
+  selectorFotos.click();
+}
+function verImagenGrande(src, titulo = "Comprobante") {
+  const capa = document.createElement("div");
+  capa.className = "visor";
+  capa.innerHTML = `<div class="visor-top"><b>${esc(titulo)}</b>
+      <a class="visor-btn" href="${src}" download="${esc(titulo.toLowerCase().replace(/\s+/g, "-"))}.jpg">${icono("download", 18)}</a>
+      <button class="visor-btn" data-cerrar>${icono("x", 20)}</button></div>
+    <div class="visor-img"><img src="${src}" alt=""></div>`;
+  document.body.appendChild(capa);
+  capa.addEventListener("click", (e) => { if (e.target.closest("[data-cerrar]") || e.target.classList.contains("visor-img")) capa.remove(); });
+}
+const necesitaComprobante = (v) => v.medioPago !== "Efectivo";
 
 // ============================================================
 //  ESTADO DE CONEXIÓN
@@ -435,6 +523,13 @@ function vistaCobrar() {
       <input class="campo" id="c-cliente" placeholder="Nombre o @instagram" value="${esc(C.cliente)}">
     </div>
 
+    <div class="paso"><div class="paso-t">Comprobante (opcional)</div>
+      ${C.comprobante
+        ? `<div class="comp-mini"><img src="${C.comprobante}" alt="" data-acc="c-ver-comp"><span>Comprobante adjunto</span>
+            <button class="icono-btn" data-acc="c-quitar-comp" aria-label="Quitar">${icono("x", 18)}</button></div>`
+        : `<button class="boton sec" data-acc="c-comp">${icono("paperclip", 18)} Adjuntar comprobante</button>`}
+    </div>
+
     <div class="resumen">
       <div class="fila"><span class="meta">Subtotal</span><span id="c-sub">${plata(sub)}</span></div>
       <div class="fila" id="c-fila-desc" style="${desc ? "" : "display:none"}"><span class="meta">Descuento</span><span id="c-desc-monto">-${plata(desc)}</span></div>
@@ -473,11 +568,51 @@ function confirmarCobro() {
       medioPago: C.medio, cliente: C.cliente.trim(), vendedor: E.vendedor || "Sin nombre",
     };
   });
+  const comp = C.comprobante;
+  if (comp) items.forEach((it) => (it.comprobante = true));
   E.db.registrarPedido(items);
+  if (comp) E.db.guardarComprobante(pedidoId, comp, items.map((i) => i.id));
   const total = sub - desc;
   E.carrito = []; E.cobrando = false; E.cobro = nuevoCobro(); E.venta = nuevaVenta();
   render(); window.scrollTo(0, 0);
-  toast(ok(`Venta registrada · ${plata(total)}`), { texto: "Deshacer", fn: () => { E.db.anularVentas(items); toast("Venta deshecha, el stock volvió"); } });
+  toast(ok(`Venta registrada · ${plata(total)}`), { texto: "Deshacer", fn: () => { E.db.anularVentas(items); if (comp) E.db.borrarComprobante(pedidoId, []); toast("Venta deshecha, el stock volvió"); } });
+}
+
+// ============================================================
+//  VALOR DEL STOCK (por equipo y total)
+// ============================================================
+function valorPorEquipo() {
+  const filas = equipos().map((eq) => {
+    const ps = E.productos.filter((p) => p.equipo === eq);
+    return {
+      eq,
+      unidades: ps.reduce((a, p) => a + disponible(p), 0),
+      venta: ps.reduce((a, p) => a + disponible(p) * (p.precio || 0), 0),
+      costo: ps.reduce((a, p) => a + disponible(p) * (p.costo || 0), 0),
+      sinCosto: ps.some((p) => disponible(p) > 0 && !(p.costo > 0)),
+    };
+  });
+  const total = filas.reduce((t, f) => ({ unidades: t.unidades + f.unidades, venta: t.venta + f.venta, costo: t.costo + f.costo, sinCosto: t.sinCosto || f.sinCosto }),
+    { unidades: 0, venta: 0, costo: 0, sinCosto: false });
+  return { filas, total };
+}
+function tablaValorStock() {
+  const { filas, total } = valorPorEquipo();
+  const hayCostos = total.costo > 0;
+  const fila = (nom, f, img = "") => `<div class="vs-fila">
+      <div class="vs-eq">${img}<span>${nom}</span></div>
+      <div class="vs-num">${f.unidades}</div>
+      <div class="vs-num"><b>${plata(f.venta)}</b>${hayCostos ? `<small>${f.costo ? `invertido ${plata(f.costo)}` : "sin costos"}</small>` : ""}</div>
+    </div>`;
+  return `<div class="valor-stock">
+      <div class="vs-fila vs-cab"><div>Equipo</div><div class="vs-num">Camisetas</div><div class="vs-num">Valor de venta</div></div>
+      ${filas.map((f) => fila(esc(f.eq), f, insignia(f.eq, 26))).join("")}
+      <div class="vs-fila vs-total">${fila("TOTAL", total).replace(/^<div class="vs-fila">|<\/div>$/g, "")}</div>
+      ${hayCostos ? `<div class="meta" style="margin-top:8px">Si venden todo, la ganancia sería <b style="color:var(--acento)">${plata(total.venta - total.costo)}</b>${total.sinCosto ? " (sin contar los modelos que no tienen costo cargado)" : ""}.</div>` : `<div class="meta" style="margin-top:8px">Cargá los costos (Más → Costos) para ver también cuánto invirtieron.</div>`}
+    </div>`;
+}
+function modalValorStock() {
+  abrirModal(`<h2>${icono("chart-pie", 22)} Valor del stock</h2><p class="sub">Cuánto vale lo que tienen, equipo por equipo.</p>${tablaValorStock()}`);
 }
 
 // ============================================================
@@ -497,6 +632,7 @@ function vistaStock() {
       <button data-acc="s-nombres">${icono("pencil", 20)}<span>Nombres</span></button>
       <button data-acc="s-copiar">${icono("clipboard-copy", 20)}<span>Copiar lista</span></button>
     </div>`;
+  html += `<details class="desplegable" ${E.verValor ? "open" : ""}><summary data-acc="s-valor">${icono("chart-pie", 18)} Valor del stock por equipo <span class="meta">${plata(valor)}</span></summary>${tablaValorStock()}</details>`;
   if (negativos.length) html += `<div class="aviso">${icono("triangle-alert", 18)} Stock negativo (se vendió algo que ya no estaba, seguramente sin señal): <b>${negativos.map((p) => esc(nombre(p))).join(", ")}</b>. Tocá el modelo para corregirlo.</div>`;
   html += `<div class="chips">${["Todos", ...equipos()].map((eq) =>
     `<button class="chip ${E.filtroStock === eq ? "activo" : ""}" data-acc="s-filtro" data-v="${esc(eq)}">${eq === "Todos" ? "" : insignia(eq, 20)}${esc(eq)}</button>`).join("")}</div>`;
@@ -506,7 +642,9 @@ function vistaStock() {
   for (const p of lista) {
     if (p.equipo !== eqActual) {
       eqActual = p.equipo;
-      html += `<button class="cabecera-equipo" data-acc="s-equipo" data-v="${esc(eqActual)}">${insignia(eqActual, 30)}<span class="ce-nombre">${esc(eqActual)}</span>${icono("pencil", 16, "suave")}</button>`;
+      const ps = E.productos.filter((x) => x.equipo === eqActual);
+      const u = ps.reduce((a, x) => a + disponible(x), 0), val = ps.reduce((a, x) => a + disponible(x) * (x.precio || 0), 0);
+      html += `<button class="cabecera-equipo" data-acc="s-equipo" data-v="${esc(eqActual)}">${insignia(eqActual, 30)}<span class="ce-nombre">${esc(eqActual)}<small class="meta">${plural(u, "camiseta")} · ${plata(val)}</small></span>${icono("pencil", 16, "suave")}</button>`;
     }
     html += tarjetaProducto(p, "s-editar", totalStock(p) === 0);
   }
@@ -514,14 +652,16 @@ function vistaStock() {
 }
 
 // ---------- Editar un modelo ----------
-function modalEditar(id) {
+function modalEditar(id, alVolver = null) {
   const p = prod(id); if (!p) return;
+  const salir = () => (alVolver ? alVolver() : cerrarModal());
   const cambios = Object.fromEntries(TALLES.map((t) => [t, 0]));
   let foto = p.foto || "";
   const campos = ["e-precio", "e-costo", "e-pct", "e-titulo", "e-equipo", "e-modelo", "e-version"];
   const pintar = () => {
     const guardados = Object.fromEntries(campos.map((c) => [c, $("#" + c)?.value]));
     abrirModal(`
+      ${alVolver ? `<button class="volver" id="e-volver">${icono("chevron-left", 18)} Volver a la lista</button>` : ""}
       <div class="titulo-equipo">${insignia(p.equipo, 32)}<h2>${esc(nombre(p))}</h2></div>
       <div class="foto-editor">
         ${foto ? `<img src="${foto}" alt="">` : `<div class="foto-vacia">${icono("image", 28)}<span>Sin foto</span></div>`}
@@ -565,7 +705,8 @@ function modalEditar(id) {
     $("#e-foto").onclick = () => elegirImagen((url) => { foto = url; pintar(); }, { salida: 600 });
     if ($("#e-ajustar")) $("#e-ajustar").onclick = async () => { const r = await recortarImagen(foto, { salida: 600 }); if (r) { foto = r; pintar(); } };
     if ($("#e-sinfoto")) $("#e-sinfoto").onclick = () => { foto = ""; pintar(); };
-    $("#e-cancelar").onclick = cerrarModal;
+    $("#e-cancelar").onclick = salir;
+    if ($("#e-volver")) $("#e-volver").onclick = salir;
     $("#e-calc").onclick = () => {
       const costo = numero($("#e-costo").value), pct = numero($("#e-pct").value);
       if (!costo) { toast("Primero poné el costo"); return; }
@@ -591,11 +732,11 @@ function modalEditar(id) {
       if (foto !== (p.foto || "")) datos.foto = foto;
       if (Object.keys(datos).length) E.db.editarProducto(p.id, datos);
       if (Object.values(cambios).some(Boolean)) E.db.ajustarStock(p.id, cambios);
-      cerrarModal(); toast(ok("Guardado"));
+      toast(ok("Guardado")); salir();
     };
     $("#e-borrar").onclick = async () => {
       if (await confirmar("¿Eliminar modelo?", `Se borra <b>${esc(nombre(p))}</b> de la lista. Las ventas ya hechas no se borran.`, "Eliminar", true)) {
-        E.db.eliminarProducto(p.id); toast("Modelo eliminado");
+        E.db.eliminarProducto(p.id); toast("Modelo eliminado"); if (alVolver) setTimeout(alVolver, 60);
       }
     };
   };
@@ -806,6 +947,11 @@ function modalIngreso() {
         <div style="height:16px"></div>
         <button class="boton" data-i="talles-ok" ${falta === 0 ? "" : "disabled"}>Siguiente</button>`;
     }
+    else if (I.paso === "hecho") {
+      h = `<div class="hecho">${icono("circle-check", 56)}<h2>¡Cargado!</h2><p class="sub" style="margin:0">${esc(I.hecho)}</p></div>
+        <button class="boton" data-i="otro-ingreso">${icono("package", 20)} Ingresar otro</button>
+        <button class="boton sec" data-i="cerrar">Terminar</button>`;
+    }
     else if (I.paso === "confirmar") {
       const p = I.productoId ? prod(I.productoId) : null;
       const filas = TALLES.filter((t) => I.talles[t] > 0).map((t) => {
@@ -821,6 +967,7 @@ function modalIngreso() {
         </div>
         <button class="boton" data-i="guardar">${icono("check", 20)} Cargar al stock</button>`;
     }
+    if (!/data-i="cerrar"/.test(h)) h += `<button class="boton sec" data-i="cerrar" style="margin-top:10px">Cancelar</button>`;
     abrirModal(h);
     $("#modal-caja").onclick = clic;
     const foco = $("#i-otro") || $("#i-modelo") || $("#i-total");
@@ -841,6 +988,7 @@ function modalIngreso() {
     const error = (m) => { const e = $("#i-error"); if (e) e.textContent = m; };
     switch (b.dataset.i) {
       case "cerrar": cerrarModal(); return;
+      case "otro-ingreso": modalIngreso(); return;
       case "atras": leerDatos(); I.paso = v; break;
       case "tipo": I.nuevo = v === "nuevo"; I.productoId = null; I.paso = "equipo"; break;
       case "equipo": I.equipo = v; I.paso = I.nuevo ? "datos" : "modelo"; break;
@@ -879,9 +1027,9 @@ function modalIngreso() {
         } else {
           E.db.ajustarStock(I.productoId, cambios);
         }
-        cerrarModal();
-        toast(ok(`${plural(I.total, "camiseta")} cargadas`));
-        return;
+        I.hecho = `${plural(I.total, "camiseta")} de ${titulo()}`;
+        I.paso = "hecho";
+        break;
       }
       default: return;
     }
@@ -915,7 +1063,7 @@ function modalNombres() {
   $("#modal-caja").onclick = (ev) => {
     const b = ev.target.closest("[data-n]"); if (!b) return;
     if (b.dataset.n === "cerrar") cerrarModal();
-    else if (b.dataset.n === "uno") modalEditar(b.dataset.v);
+    else if (b.dataset.n === "uno") modalEditar(b.dataset.v, modalNombres);
     else if (b.dataset.n === "renombrar") modalRenombrar(b.dataset.campo, b.dataset.v);
   };
 }
@@ -952,35 +1100,67 @@ function modalRenombrar(campo, viejo) {
 //  COSTOS Y GANANCIA
 // ------------------------------------------------------------
 function modalCostos() {
+  const caja = $("#modal-caja");
   const lista = ordenarProductos(E.productos);
-  const conCosto = lista.filter((p) => p.costo > 0);
-  const inversion = lista.reduce((a, p) => a + disponible(p) * (p.costo || 0), 0);
-  const ventaPot = conCosto.reduce((a, p) => a + disponible(p) * p.precio, 0);
-  const invConCosto = conCosto.reduce((a, p) => a + disponible(p) * p.costo, 0);
-  const faltan = lista.length - conCosto.length;
+  const resumen = () => {
+    const ps = ordenarProductos(E.productos);
+    const conCosto = ps.filter((p) => p.costo > 0);
+    const inversion = ps.reduce((a, p) => a + disponible(p) * (p.costo || 0), 0);
+    const ganPot = conCosto.reduce((a, p) => a + disponible(p) * (p.precio - p.costo), 0);
+    const faltan = ps.length - conCosto.length;
+    return `<div class="kpis" style="margin-bottom:6px">
+        <div class="kpi"><div class="v" style="font-size:20px">${plata(inversion)}</div><div class="l">Invertido en el stock</div></div>
+        <div class="kpi destacado"><div class="v" style="font-size:20px">${conCosto.length ? plata(ganPot) : "—"}</div><div class="l">Ganancia si venden todo</div></div>
+      </div>
+      <p class="meta">${faltan ? `Faltan cargar ${faltan} de ${ps.length} costos.` : "Todos los costos cargados."}</p>`;
+  };
   let h = `<h2>${icono("coins", 22)} Costos y ganancia</h2>
-    <p class="sub">Tocá un modelo para cargar lo que pagaron. Ahí también podés calcular el precio de venta con el % que quieran ganar.</p>
-    <div class="kpis" style="margin-bottom:6px">
-      <div class="kpi"><div class="v" style="font-size:20px">${plata(inversion)}</div><div class="l">Invertido en el stock</div></div>
-      <div class="kpi destacado"><div class="v" style="font-size:20px">${conCosto.length ? plata(ventaPot - invConCosto) : "—"}</div><div class="l">Ganancia si venden todo</div></div>
-    </div>
-    ${faltan ? `<p class="meta">Faltan cargar ${faltan} de ${lista.length} costos.</p>` : `<p class="meta">Todos los costos cargados.</p>`}`;
+    <p class="sub">Escribí lo que pagaron por cada modelo y pasá al siguiente: se guarda solo. Podés cargar todos sin salir.</p>
+    <div id="co-resumen">${resumen()}</div>`;
   let eq = null;
   for (const p of lista) {
-    if (p.equipo !== eq) { eq = p.equipo; h += `<div class="titulo-equipo" style="margin:18px 0 8px">${insignia(eq, 24)}<b>${esc(eq)}</b></div>`; }
-    h += `<button class="tarjeta" style="padding:12px 14px" data-c="${p.id}">
-      <div class="nombre" style="font-size:15px">${esc(nombre(p))}</div>
-      <div class="fila meta" style="margin-top:4px"><span>Venta ${plata(p.precio)}</span><span>Costo ${p.costo > 0 ? plata(p.costo) : "—"}</span></div>
-      <div class="meta" style="margin-top:4px">${textoGanancia(p.precio, p.costo)}</div>
-    </button>`;
+    if (p.equipo !== eq) { eq = p.equipo; h += `<div class="titulo-equipo" style="margin:18px 0 8px">${insignia(eq, 26)}<b>${esc(eq)}</b></div>`; }
+    h += `<div class="tarjeta costo-fila" data-id="${p.id}">
+      <div class="fila" style="align-items:center"><div class="nombre" style="font-size:15px">${esc(nombre(p))}</div>
+        <button class="icono-btn" data-c="editar" data-v="${p.id}" aria-label="Editar todo">${icono("pencil", 16)}</button></div>
+      <div class="costo-campos">
+        <label><span>Costo</span><input class="campo" inputmode="numeric" data-campo="costo" value="${p.costo || ""}" placeholder="—"></label>
+        <label><span>Precio venta</span><input class="campo" inputmode="numeric" data-campo="precio" value="${p.precio || ""}"></label>
+      </div>
+      <div class="meta costo-gan">${textoGanancia(p.precio, p.costo)}</div>
+    </div>`;
   }
-  h += `<button class="boton sec" data-c="cerrar" style="margin-top:12px">Cerrar</button>`;
+  h += `<button class="boton" data-c="cerrar" style="margin-top:12px">${icono("check", 20)} Listo</button>`;
+  const scroll = E.scrollCostos || 0;
   abrirModal(h);
-  $("#modal-caja").onclick = (ev) => {
+  caja.scrollTop = scroll; E.scrollCostos = 0;
+  caja.onclick = (ev) => {
     const b = ev.target.closest("[data-c]"); if (!b) return;
     if (b.dataset.c === "cerrar") { cerrarModal(); return; }
-    modalEditar(b.dataset.c);
-    setTimeout(() => { const c = $("#e-costo"); if (c) { c.scrollIntoView({ block: "center" }); c.focus(); } }, 50);
+    if (b.dataset.c === "editar") { E.scrollCostos = caja.scrollTop; modalEditar(b.dataset.v, modalCostos); }
+  };
+  // ganancia en vivo mientras escriben
+  caja.oninput = (ev) => {
+    const fila = ev.target.closest(".costo-fila"); if (!fila) return;
+    const costo = numero(fila.querySelector('[data-campo="costo"]').value);
+    const precio = numero(fila.querySelector('[data-campo="precio"]').value);
+    fila.querySelector(".costo-gan").innerHTML = textoGanancia(precio, costo);
+  };
+  // guarda al salir de cada campo (o al tocar "siguiente" en el teclado)
+  caja.onchange = (ev) => {
+    const inp = ev.target.closest("[data-campo]"); if (!inp) return;
+    const fila = inp.closest(".costo-fila"), p = prod(fila.dataset.id); if (!p) return;
+    const valor = numero(inp.value) || 0;
+    if (inp.dataset.campo === "precio" && !valor) { inp.value = p.precio; return; }
+    if (valor === (p[inp.dataset.campo] || 0)) return;
+    E.db.editarProducto(p.id, { [inp.dataset.campo]: valor });
+    inp.classList.add("guardado"); setTimeout(() => inp.classList.remove("guardado"), 900);
+    setTimeout(() => { const r = $("#co-resumen"); if (r) r.innerHTML = resumen(); }, 50);
+  };
+  caja.onkeydown = (ev) => {
+    if (ev.key !== "Enter") return;
+    const ins = [...caja.querySelectorAll("[data-campo]")], i = ins.indexOf(ev.target);
+    if (i >= 0) { ev.preventDefault(); ev.target.blur(); ins[i + 1]?.focus(); }
   };
 }
 
@@ -1044,6 +1224,7 @@ function vistaVentas() {
       <div class="fila"><div class="nombre">${pe.items.length === 1 ? esc(v0.producto) : `Pedido · ${plural(pe.items.reduce((a, i) => a + i.cantidad, 0), "camiseta")}`}</div><div class="precio">${plata(pe.total)}</div></div>
       ${pe.items.length > 1 ? pe.items.map((i) => `<div class="meta">• ${esc(i.producto)} (${esc(i.talle)})${i.cantidad > 1 ? ` ×${i.cantidad}` : ""}</div>`).join("") : `<div class="meta">${v0.cantidad} × talle ${esc(v0.talle)}</div>`}
       <div class="meta" style="margin-top:4px">${fechaCorta(pe.ts)} · ${esc(v0.medioPago)}${v0.cliente ? ` · ${esc(v0.cliente)}` : ""}${desc ? ` · desc. ${plata(desc)}` : ""} · ${esc(v0.vendedor)}</div>
+      ${v0.comprobante ? `<span class="marca ok">${icono("paperclip", 13)} Comprobante</span>` : necesitaComprobante(v0) ? `<span class="marca falta">${icono("file-x", 13)} Falta comprobante</span>` : ""}
     </button>`;
   }
   return html;
@@ -1077,14 +1258,42 @@ function verPedido(pedidoId) {
       ${ganTotal !== null ? `<div class="fila"><span class="meta">Ganancia</span><b>${plata(ganTotal)}</b></div>` : ""}
       <div class="fila" style="margin-top:8px;align-items:center"><span class="meta">Total</span><span class="grande" style="font-size:22px">${plata(total)}</span></div>
     </div>
+    <div class="paso"><div class="paso-t">Comprobante</div>
+      ${v0.comprobante
+        ? `<div class="comp-mini" id="p-comp"><div class="comp-cargando">${icono("refresh-cw", 18)}</div><span>Cargando…</span></div>
+           <div class="botones-fila"><button class="boton sec chico" data-p="comp-cambiar">${icono("paperclip", 16)} Cambiar</button>
+           <button class="boton peligro chico" data-p="comp-quitar" style="margin-top:0">${icono("trash-2", 16)} Quitar</button></div>`
+        : `${necesitaComprobante(v0) ? `<p class="meta" style="margin:0 0 8px;color:var(--alerta)">${icono("file-x", 14)} Falta el comprobante de esta venta</p>` : ""}
+           <button class="boton sec" data-p="comp-agregar">${icono("paperclip", 18)} Adjuntar comprobante</button>`}
+    </div>
     <button class="boton sec" data-p="cerrar">Cerrar</button>
     <button class="boton peligro" data-p="anular-todo">${icono("undo-2", 18)} Anular ${items.length > 1 ? "pedido completo" : "venta"} (devuelve el stock)</button>`);
+  if (v0.comprobante) {
+    E.db.leerComprobante(pedidoId).then((img) => {
+      const el = $("#p-comp"); if (!el) return;
+      el.innerHTML = img ? `<img src="${img}" alt="" data-p="comp-ver"><span>Tocá para verlo en grande</span>`
+        : `<span class="meta">No se pudo cargar (¿sin internet?). Probá de nuevo con señal.</span>`;
+      if (img) el.dataset.img = "1", (el._img = img);
+    });
+  }
+  const ids = items.map((i) => i.id);
   $("#modal-caja").onclick = async (ev) => {
     const b = ev.target.closest("[data-p]"); if (!b) return;
     if (b.dataset.p === "cerrar") { cerrarModal(); return; }
+    if (b.dataset.p === "comp-ver") { verImagenGrande($("#p-comp")._img); return; }
+    if (b.dataset.p === "comp-agregar" || b.dataset.p === "comp-cambiar") {
+      elegirComprobante((img) => { E.db.guardarComprobante(pedidoId, img, ids); toast(ok("Comprobante guardado")); setTimeout(() => verPedido(pedidoId), 80); });
+      return;
+    }
+    if (b.dataset.p === "comp-quitar") {
+      if (await confirmar("¿Quitar el comprobante?", "Se borra la foto del comprobante. La venta queda igual.", "Quitar", true)) {
+        E.db.borrarComprobante(pedidoId, ids); toast("Comprobante quitado"); setTimeout(() => verPedido(pedidoId), 80);
+      }
+      return;
+    }
     if (b.dataset.p === "anular-todo") {
       if (await confirmar("¿Anular?", `Se borra${items.length > 1 ? " el pedido completo" : " la venta"} y vuelve${unidades(items) === 1 ? "" : "n"} ${plural(unidades(items), "camiseta")} al stock.`, "Anular", true)) {
-        E.db.anularVentas(items); toast("Anulado, el stock volvió");
+        E.db.anularVentas(items); if (v0.comprobante) E.db.borrarComprobante(pedidoId, []); toast("Anulado, el stock volvió");
       }
     }
     if (b.dataset.p === "anular-uno") {
@@ -1298,7 +1507,7 @@ function pedirNombreSiFalta() {
     <p class="sub" style="margin:0 0 14px">¿Cómo te llamás? Así cada venta queda registrada con quién la hizo.</p>
     <input class="campo" id="pn" placeholder="Tu nombre">
     <div style="height:12px"></div>
-    <button class="boton" id="pn-ok">Listo</button>`);
+    <button class="boton" id="pn-ok">Listo</button>`, { sinCerrar: true });
   $("#pn-ok").onclick = () => {
     const n = $("#pn").value.trim(); if (!n) return;
     E.vendedor = n; guardarLocal("escabala_vendedor", n); cerrarModal();
@@ -1334,8 +1543,58 @@ function vistaLogin() {
 // ============================================================
 //  RENDER Y EVENTOS
 // ============================================================
+// ============================================================
+//  VISTA: MÁS (menú con todas las herramientas)
+// ============================================================
+function vistaMas() {
+  const hoy = E.ventas.filter((v) => enPeriodo(v, "hoy"));
+  const faltan = agruparPedidos(E.ventas.filter((v) => necesitaComprobante(v) && !v.comprobante)).length;
+  const { total } = valorPorEquipo();
+  const item = (acc, ic, titulo, detalle = "", destacado = false) => `<button class="menu-item ${destacado ? "destacado" : ""}" data-acc="${acc}">
+      <span class="mi-ico">${icono(ic, 22)}</span><span class="mi-txt"><b>${titulo}</b>${detalle ? `<small>${detalle}</small>` : ""}</span>${icono("chevron-right", 18, "suave")}</button>`;
+  return `<h2>Más</h2>
+    <p class="sub">Hola ${esc(E.vendedor || "")} · ${E.db?.modo === "local" ? "modo prueba" : "modo compartido"}</p>
+    <h3>Ventas y caja</h3>
+    ${item("ve-cierre", "lock", "Cierre de caja", `Hoy: ${plata(hoy.reduce((a, v) => a + v.total, 0))}`)}
+    ${item("m-comprobantes", "paperclip", "Comprobantes", faltan ? `Faltan en ${plural(faltan, "venta")}` : "Todos cargados", !!faltan)}
+    <h3>Stock</h3>
+    ${item("s-ingreso", "package", "Ingresar mercadería")}
+    ${item("m-valor", "chart-pie", "Valor del stock por equipo", `${plural(total.unidades, "camiseta")} · ${plata(total.venta)}`)}
+    ${item("s-costos", "coins", "Costos y ganancia", "Cargá lo que pagaron por cada modelo")}
+    ${item("s-ordenar", "arrow-up-down", "Ordenar equipos y modelos")}
+    ${item("s-nombres", "pencil", "Editar nombres", "Equipos, modelos, versiones y títulos")}
+    ${item("s-copiar", "clipboard-copy", "Copiar lista para WhatsApp")}
+    <h3>App</h3>
+    ${item("m-ajustes", "settings", "Ajustes", "Tu nombre, copia de seguridad, cerrar sesión")}`;
+}
+
+function modalComprobantes(filtro = "faltan") {
+  const pedidos = agruparPedidos(E.ventas).filter((pe) => necesitaComprobante(pe.items[0]) || pe.items[0].comprobante);
+  const faltan = pedidos.filter((pe) => !pe.items[0].comprobante);
+  const tienen = pedidos.filter((pe) => pe.items[0].comprobante);
+  const lista = filtro === "faltan" ? faltan : tienen;
+  abrirModal(`<h2>${icono("paperclip", 22)} Comprobantes</h2>
+    <p class="sub">Ventas por transferencia o Mercado Pago. Tocá una para adjuntar o ver su comprobante.</p>
+    <div class="chips">
+      <button class="chip ${filtro === "faltan" ? "activo" : ""}" data-k="faltan">Faltan (${faltan.length})</button>
+      <button class="chip ${filtro === "tienen" ? "activo" : ""}" data-k="tienen">Cargados (${tienen.length})</button>
+    </div>
+    ${lista.length ? lista.map((pe) => { const v0 = pe.items[0]; return `<button class="tarjeta" data-k="ver" data-v="${esc(pe.id)}">
+        <div class="fila"><div class="nombre" style="font-size:15px">${pe.items.length === 1 ? esc(v0.producto) : `Pedido · ${plural(unidades(pe.items), "camiseta")}`}</div><b>${plata(pe.total)}</b></div>
+        <div class="meta">${fechaCorta(pe.ts)} · ${esc(v0.medioPago)}${v0.cliente ? ` · ${esc(v0.cliente)}` : ""} · ${esc(v0.vendedor)}</div>
+      </button>`; }).join("") : `<div class="vacio">${filtro === "faltan" ? "¡No falta ningún comprobante!" : "Todavía no hay comprobantes cargados."}</div>`}
+    <button class="boton sec" data-k="cerrar" style="margin-top:10px">Cerrar</button>`);
+  $("#modal-caja").onclick = (ev) => {
+    const b = ev.target.closest("[data-k]"); if (!b) return;
+    const k = b.dataset.k;
+    if (k === "cerrar") cerrarModal();
+    else if (k === "faltan" || k === "tienen") modalComprobantes(k);
+    else if (k === "ver") verPedido(b.dataset.v);
+  };
+}
+
 function pintarTabs() {
-  const tabs = [["vender", "shopping-cart", "Vender"], ["stock", "shirt", "Stock"], ["ventas", "receipt", "Ventas"], ["reportes", "chart-column", "Reportes"]];
+  const tabs = [["vender", "shopping-cart", "Vender"], ["stock", "shirt", "Stock"], ["ventas", "receipt", "Ventas"], ["reportes", "chart-column", "Reportes"], ["mas", "layout-grid", "Más"]];
   $("#tabs").innerHTML = tabs.map(([id, ic, txt]) => `<button data-tab="${id}" class="${E.tab === id ? "activo" : ""}">
     ${icono(ic, 22)}${txt}${id === "vender" && E.carrito.length ? `<i class="punto">${unidadesCarrito()}</i>` : ""}</button>`).join("");
 }
@@ -1344,7 +1603,7 @@ function render() {
   if (!E.cargado) { $("#vista").innerHTML = `<div class="vacio">Cargando…</div>`; return; }
   $("#tabs").style.display = "";
   pintarTabs();
-  const vistas = { vender: vistaVender, stock: vistaStock, ventas: vistaVentas, reportes: vistaReportes };
+  const vistas = { vender: vistaVender, stock: vistaStock, ventas: vistaVentas, reportes: vistaReportes, mas: vistaMas };
   $("#vista").innerHTML = vistas[E.tab]();
   pintarBarraCarrito();
   pintarEstado();
@@ -1382,6 +1641,13 @@ document.addEventListener("click", (ev) => {
     case "c-quitar": E.carrito = E.carrito.filter((i) => i.key !== v); break;
     case "c-tipodesc": E.cobro.tipoDesc = v; E.cobro.valorDesc = ""; break;
     case "c-medio": E.cobro.medio = v; break;
+    case "c-comp": elegirComprobante((img) => { E.cobro.comprobante = img; render(); }); return;
+    case "c-quitar-comp": E.cobro.comprobante = null; break;
+    case "c-ver-comp": verImagenGrande(E.cobro.comprobante); return;
+    case "s-valor": E.verValor = !E.verValor; break;
+    case "m-comprobantes": modalComprobantes(); return;
+    case "m-valor": modalValorStock(); return;
+    case "m-ajustes": modalAjustes(); return;
     case "c-confirmar": confirmarCobro(); return;
     case "c-vaciar": E.carrito = []; E.cobrando = false; E.cobro = nuevoCobro(); toast("Carrito vacío"); arriba = true; break;
     case "s-filtro": E.filtroStock = v; break;
@@ -1421,7 +1687,7 @@ document.addEventListener("input", (ev) => {
   }
 });
 
-$("#modal").addEventListener("click", (ev) => { if (ev.target.id === "modal") cerrarModal(); });
+$("#modal").addEventListener("click", (ev) => { if (ev.target.closest(".cerrar-x, .cerrar-abajo")) cerrarModal(); });
 $("#btn-ajustes").innerHTML = icono("settings", 22);
 $("#btn-ajustes").onclick = () => { if (E.cargado) modalAjustes(); };
 

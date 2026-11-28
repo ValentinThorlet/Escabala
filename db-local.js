@@ -6,6 +6,7 @@ const K = {
   vent: "escabala_ventas",
   equi: "escabala_equipos",
   cier: "escabala_cierres",
+  comp: "escabala_comprobantes",
 };
 
 function leer(k, def) {
@@ -79,5 +80,18 @@ export function crearDbLocal() {
       emitir();
     },
     guardarCierre(c) { cierres.push({ ...c, id: uid() }); emitir(); },
+
+    // Comprobantes: se guardan aparte (son fotos pesadas) y se leen solo al abrirlos
+    guardarComprobante(pedidoId, imagen, idsVentas) {
+      const comp = leer(K.comp, {}); comp[pedidoId] = { imagen, ts: Date.now() }; escribir(K.comp, comp);
+      for (const v of ventas) if (idsVentas.includes(v.id)) v.comprobante = true;
+      emitir();
+    },
+    async leerComprobante(pedidoId) { return leer(K.comp, {})[pedidoId]?.imagen || null; },
+    borrarComprobante(pedidoId, idsVentas) {
+      const comp = leer(K.comp, {}); delete comp[pedidoId]; escribir(K.comp, comp);
+      for (const v of ventas) if (idsVentas.includes(v.id)) v.comprobante = false;
+      emitir();
+    },
   };
 }

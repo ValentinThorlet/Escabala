@@ -7,7 +7,7 @@
 import { initializeApp } from "./vendor/firebase-app.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, onSnapshot, writeBatch, updateDoc, setDoc, deleteDoc, increment,
+  collection, doc, onSnapshot, writeBatch, updateDoc, setDoc, deleteDoc, increment, getDoc,
 } from "./vendor/firebase-firestore.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -110,5 +110,23 @@ export function crearDbFirebase(config) {
       enviar(b.commit());
     },
     guardarCierre(c) { enviar(setDoc(doc(col.cierres), c)); },
+
+    // Comprobantes: colección aparte, se descargan solo cuando alguien los abre
+    guardarComprobante(pedidoId, imagen, idsVentas) {
+      const b = writeBatch(db);
+      b.set(doc(db, "comprobantes", pedidoId), { imagen, ts: Date.now() });
+      for (const id of idsVentas) b.update(doc(col.ventas, id), { comprobante: true });
+      enviar(b.commit());
+    },
+    async leerComprobante(pedidoId) {
+      try { const d = await getDoc(doc(db, "comprobantes", pedidoId)); return d.exists() ? d.data().imagen : null; }
+      catch (e) { console.warn(e); return null; }
+    },
+    borrarComprobante(pedidoId, idsVentas) {
+      const b = writeBatch(db);
+      b.delete(doc(db, "comprobantes", pedidoId));
+      for (const id of idsVentas) b.update(doc(col.ventas, id), { comprobante: false });
+      enviar(b.commit());
+    },
   };
 }
