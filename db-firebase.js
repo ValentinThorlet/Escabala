@@ -7,7 +7,7 @@
 import { initializeApp } from "./vendor/firebase-app.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, onSnapshot, writeBatch, updateDoc, setDoc, deleteDoc, increment, getDoc, arrayUnion,
+  collection, doc, onSnapshot, writeBatch, updateDoc, setDoc, deleteDoc, increment, getDoc, arrayUnion, deleteField,
 } from "./vendor/firebase-firestore.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -28,6 +28,9 @@ export function crearDbFirebase(config) {
     pedidos: collection(db, "pedidos"),
     gastos: collection(db, "gastos"),
     config: collection(db, "config"),
+    // Los costos van APARTE de los productos: los productos los puede leer la tienda web,
+    // los costos solo los 3 dueños (reglas de Firestore).
+    costos: collection(db, "costos"),
   };
 
   // Las escrituras NO se esperan (await): sin internet quedarían
@@ -50,9 +53,25 @@ export function crearDbFirebase(config) {
     async iniciar(cb) {
       const datos = {}, pend = {}, listo = {};
       const nombres = Object.keys(col);
+      let migrado = false;
       const emitir = () => {
         if (!nombres.every((n) => listo[n])) return;
-        cb({ ...datos, pendientes: nombres.some((n) => pend[n]) });
+        const costos = new Map((datos.costos || []).map((c) => [c.id, c.costo]));
+        const productos = (datos.productos || []).map((p) => ({ ...p, costo: costos.has(p.id) ? costos.get(p.id) : (p.costo || 0) }));
+        cb({ ...datos, productos, pendientes: nombres.some((n) => pend[n]) });
+        // Una sola vez: mueve los costos viejos (guardados en el producto) a la colección privada
+        if (!migrado) {
+          migrado = true;
+          const viejos = (datos.productos || []).filter((p) => p.costo !== undefined);
+          if (viejos.length) {
+            const b = writeBatch(db);
+            for (const p of viejos) {
+              if (!costos.has(p.id) && p.costo > 0) b.set(doc(col.costos, p.id), { costo: p.costo });
+              b.update(doc(col.productos, p.id), { costo: deleteField() });
+            }
+            enviar(b.commit());
+          }
+        }
       };
       for (const n of nombres) {
         desuscribir.push(onSnapshot(col[n], { includeMetadataChanges: true }, (snap) => {
@@ -85,9 +104,25 @@ export function crearDbFirebase(config) {
       for (const [t, n] of Object.entries(cambios)) if (n) upd[`stock.${t}`] = increment(n);
       if (Object.keys(upd).length) enviar(updateDoc(doc(col.productos, id), upd));
     },
-    editarProducto(id, datos) { enviar(updateDoc(doc(col.productos, id), datos)); },
-    agregarProducto(p) { enviar(setDoc(doc(col.productos), p)); },
-    eliminarProducto(id) { enviar(deleteDoc(doc(col.productos, id))); },
+    editarProducto(id, datos) {
+      const { costo, ...resto } = datos;
+      const b = writeBatch(db);
+      if (costo !== undefined) b.set(doc(col.costos, id), { costo });
+      if (Object.keys(resto).length) b.update(doc(col.productos, id), resto);
+      enviar(b.commit());
+    },
+    agregarProducto(p) {
+      const { costo, ...resto } = p;
+      const ref = doc(col.productos), b = writeBatch(db);
+      b.set(ref, resto);
+      if (costo) b.set(doc(col.costos, ref.id), { costo });
+      enviar(b.commit());
+    },
+    eliminarProducto(id) {
+      const b = writeBatch(db);
+      b.delete(doc(col.productos, id)); b.delete(doc(col.costos, id));
+      enviar(b.commit());
+    },
     cargarInicial() {
       const b = writeBatch(db);
       for (const p of STOCK_INICIAL) { const { id, ...datos } = p; b.set(doc(col.productos, id), datos); }
