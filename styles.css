@@ -1,3 +1,12 @@
+/* Tipografías iguales a la web (Barlow, licencia OFL) */
+@font-face { font-family: "Barlow"; font-weight: 400; font-style: normal; font-display: swap; src: url("fuentes/barlow-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-style: normal; font-display: swap; src: url("fuentes/barlow-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-style: normal; font-display: swap; src: url("fuentes/barlow-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 700; font-style: normal; font-display: swap; src: url("fuentes/barlow-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url("fuentes/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url("fuentes/barlow-condensed-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-style: normal; font-display: swap; src: url("fuentes/barlow-condensed-latin-800-normal.woff2") format("woff2"); }
+
 :root {
   --fondo: #132231;
   --panel: #1a2c3f;
@@ -17,7 +26,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--fondo); color: var(--texto); }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   font-size: 16px; line-height: 1.4;
   padding-top: calc(56px + var(--seguro-arriba));
   padding-bottom: calc(72px + var(--seguro-abajo));
@@ -407,3 +416,8 @@ a.boton { text-decoration: none; }
 .pf-txt small, .pf-monto small { display: block; font-size: 12px; color: var(--suave); }
 .pf-monto { text-align: right; }
 .fila.linea > span { flex-wrap: wrap; }
+
+/* Títulos con la letra condensada de la web */
+h1, h2, h3, .marca, .tile-pie b, .cabecera-equipo .ce-nombre { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .3px; }
+h2 { text-transform: uppercase; font-weight: 800; }
+.marca { font-size: 22px; text-transform: uppercase; }

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Es Cábala · Tienda de camisetas de fútbol</title>
+  <meta name="description" content="Camisetas de Boca, River y la Selección Argentina. Envíos a todo el país y gratis en Resistencia.">
+  <meta name="theme-color" content="#0d1b2a">
+  <meta property="og:title" content="Es Cábala · Tienda de camisetas de fútbol">
+  <meta property="og:description" content="Pasión que nos une. Camisetas de Boca, River y la Selección. Envíos a todo el país.">
+  <meta property="og:image" content="img/hero.jpg">
+  <link rel="icon" href="../icons/icon-192.png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="tienda.css">
+</head>
+<body>
+  <div class="promo" id="promo"><span id="promo-texto"></span></div>
+
+  <header class="cabecera" id="cabecera">
+    <div class="cab-fila">
+      <a class="marca" href="#inicio" aria-label="Es Cábala, inicio">
+        <img src="../icons/logo.png" alt="">
+        <span>ES CÁBALA</span>
+      </a>
+      <nav class="nav" id="nav" aria-label="Equipos"></nav>
+      <div class="cab-der">
+        <label class="buscador">
+          <input id="buscar" type="search" placeholder="Buscar" aria-label="Buscar camisetas">
+          <span id="ico-buscar"></span>
+        </label>
+        <button class="bolsa" id="btn-bolsa" aria-label="Ver carrito"><span id="ico-bolsa"></span><b id="bolsa-n" class="oculto">0</b></button>
+      </div>
+    </div>
+    <nav class="nav-celu" id="nav-celu" aria-label="Equipos"></nav>
+  </header>
+
+  <main id="inicio">
+    <section class="portada" id="portada">
+      <picture>
+        <source id="portada-celu" media="(max-width: 700px)">
+        <img id="portada-img" alt="">
+      </picture>
+      <div class="portada-texto">
+        <h1><span id="portada-titulo"></span></h1>
+        <p><span id="portada-sub"></span></p>
+        <a class="boton-blanco" href="#catalogo" id="portada-boton"></a>
+      </div>
+    </section>
+
+    <section class="seccion" id="equipos">
+      <h2>COMPRÁ POR EQUIPO</h2>
+      <div class="carrusel" id="carrusel-equipos"></div>
+    </section>
+
+    <section class="seccion" id="catalogo">
+      <div class="cat-cabeza">
+        <h2 id="cat-titulo">TODAS LAS CAMISETAS</h2>
+        <span class="cat-n" id="cat-n"></span>
+      </div>
+      <div class="filtros" id="filtros"></div>
+      <div class="grilla" id="grilla"><div class="cargando">Cargando camisetas…</div></div>
+    </section>
+
+    <section class="beneficios">
+      <div><span id="ico-envio"></span><b>ENVÍOS A TODO EL PAÍS</b><small>Despachamos por correo o encomienda</small></div>
+      <div><span id="ico-gratis"></span><b id="txt-gratis">ENVÍO GRATIS</b><small id="txt-gratis-sub"></small></div>
+      <div><span id="ico-pago"></span><b>PAGÁ COMO QUIERAS</b><small id="txt-pagos"></small></div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="pie-marca">
+      <img src="../icons/logo.png" alt="">
+      <div><b>ES CÁBALA</b><small>Pasión que nos une. Lugar que nos encuentra.</small></div>
+    </div>
+    <div class="pie-links" id="pie-links"></div>
+    <small class="pie-copy" id="pie-copy"></small>
+  </footer>
+
+  <!-- Ficha de producto -->
+  <div class="capa oculto" id="capa-producto" role="dialog" aria-modal="true" aria-label="Producto">
+    <div class="panel panel-producto" id="panel-producto"></div>
+  </div>
+
+  <!-- Carrito -->
+  <div class="capa oculto" id="capa-bolsa" role="dialog" aria-modal="true" aria-label="Carrito">
+    <div class="panel panel-bolsa" id="panel-bolsa"></div>
+  </div>
+
+  <div class="aviso oculto" id="aviso"></div>
+
+  <script type="module" src="tienda.js"></script>
+</body>
+</html>

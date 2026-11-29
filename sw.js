@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el celular para que abra SIN internet.
 // Si cambiás algún archivo de la app, subí el número de VERSION.
-const VERSION = "escabala-v18";
+const VERSION = "escabala-v19";
 const ARCHIVOS = [
   "./",
   "./index.html",
@@ -20,6 +20,16 @@ const ARCHIVOS = [
   "./vendor/firebase-firestore.js",
   "./vendor/firebase-auth.js",
   "./vendor/xlsx.mini.min.js",
+  "./img/equipo-boca.jpg",
+  "./img/equipo-river.jpg",
+  "./img/equipo-argentina.jpg",
+  "./fuentes/barlow-condensed-latin-600-normal.woff2",
+  "./fuentes/barlow-condensed-latin-700-normal.woff2",
+  "./fuentes/barlow-condensed-latin-800-normal.woff2",
+  "./fuentes/barlow-latin-400-normal.woff2",
+  "./fuentes/barlow-latin-500-normal.woff2",
+  "./fuentes/barlow-latin-600-normal.woff2",
+  "./fuentes/barlow-latin-700-normal.woff2",
 ];
 
 self.addEventListener("install", (e) => {

@@ -80,11 +80,14 @@ function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch {} }
 const slug = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "equipo";
 const metaEquipo = (nombreEq) => E.equipos.find((e) => e.id === slug(nombreEq)) || null;
 
-// Imagen del equipo: solo aparece si ustedes la subieron (Stock → tocar el nombre del equipo)
+// Imagen del equipo: Boca, River y Argentina usan las imágenes HD de la carpeta img/ (las mismas de la web);
+// los demás equipos usan la que ustedes suban (Stock → tocar el nombre del equipo)
+const EQUIPOS_HD = ["boca", "river", "argentina"];
+const imagenEquipo = (nombreEq) => EQUIPOS_HD.includes(slug(nombreEq)) ? `img/equipo-${slug(nombreEq)}.jpg` : (metaEquipo(nombreEq)?.imagen || "");
 function insignia(nombreEq, tam = 34) {
-  const m = metaEquipo(nombreEq);
-  if (!m?.imagen) return "";
-  return `<img class="insignia" style="width:${tam}px;height:${tam}px" src="${m.imagen}" alt="">`;
+  const img = imagenEquipo(nombreEq);
+  if (!img) return "";
+  return `<img class="insignia" style="width:${tam}px;height:${tam}px" src="${img}" alt="">`;
 }
 
 function ordenEquipo(nombreEq) {
@@ -410,7 +413,7 @@ function vistaVender() {
       <div class="grilla-equipos">
         ${equipos().map((eq) => {
           const n = E.productos.filter((p) => p.equipo === eq).reduce((a, p) => a + libreTotal(p), 0);
-          const img = metaEquipo(eq)?.imagen;
+          const img = imagenEquipo(eq);
           return `<div class="tile-equipo ${n ? "" : "apagado"}" data-acc="${n ? "v-equipo" : "nada"}" data-v="${esc(eq)}" role="button">
             ${img ? `<img class="tile-img" src="${img}" alt="">`
               : `<span class="tile-img hueco" data-acc="v-img-equipo" data-v="${esc(eq)}" role="button">${icono("camera", 28)}<small>Agregar imagen</small></span>`}

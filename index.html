@@ -33,6 +33,29 @@
   </div>
   <div id="toast" class="toast oculto"></div>
 
+  <script>
+    // Arreglo para iPhone: al abrir la app instalada, a veces iOS informa mal el alto de la barra de arriba
+    // (hora, batería) y el encabezado queda tapado. Medimos ese alto varias veces y guardamos el último bueno.
+    (function () {
+      var raiz = document.documentElement, clave = "escabala-seguro-arriba";
+      var guardado = parseFloat(localStorage.getItem(clave) || "0");
+      var standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+      if (standalone && guardado > 0) raiz.style.setProperty("--seguro-arriba", guardado + "px");
+      function medir() {
+        var d = document.createElement("div");
+        d.style.cssText = "position:fixed;top:0;left:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top)";
+        document.body.appendChild(d);
+        var alto = d.getBoundingClientRect().height || parseFloat(getComputedStyle(d).paddingTop) || 0;
+        d.remove();
+        if (alto > 0) { raiz.style.setProperty("--seguro-arriba", alto + "px"); try { localStorage.setItem(clave, alto); } catch (e) {} }
+      }
+      function variasVeces() { [0, 150, 500, 1200].forEach(function (t) { setTimeout(medir, t); }); }
+      if (document.body) variasVeces(); else document.addEventListener("DOMContentLoaded", variasVeces);
+      addEventListener("pageshow", variasVeces);
+      addEventListener("orientationchange", variasVeces);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) variasVeces(); });
+    })();
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
