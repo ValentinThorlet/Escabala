@@ -436,3 +436,6 @@ h2 { text-transform: uppercase; font-weight: 800; }
 .gal-acc button[data-gal="borrar"] { color: var(--peligro); }
 .gal-agregar { aspect-ratio: 3 / 4; border: 1.5px dashed var(--borde); border-radius: 10px; background: none; color: var(--acento);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; }
+
+/* Recibo */
+.recibo-vista { width: 100%; border-radius: 12px; margin: 6px 0 14px; box-shadow: 0 6px 24px rgba(0,0,0,.35); background: #fff; }

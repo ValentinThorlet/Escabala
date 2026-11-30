@@ -120,7 +120,7 @@ function enPeriodo(v, periodo) {
 function fechaCorta(ts) {
   const d = new Date(ts);
   const hoy = new Date().toDateString() === d.toDateString();
-  const hora = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+  const hora = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
   return hoy ? `Hoy ${hora}` : `${d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" })} ${hora}`;
 }
 
@@ -682,11 +682,120 @@ function confirmarCobro() {
   E.carrito = []; E.cobrando = false; E.cobro = nuevoCobro(); E.venta = nuevaVenta();
   render(); window.scrollTo(0, 0);
   const msg = ahora < total ? `Reserva registrada · debe ${plata(total - ahora)}` : `Venta registrada · ${plata(total)}`;
+  // Si cobró en efectivo, se arma el recibo para mandarlo por WhatsApp
+  if (ahora > 0 && C.medio === "Efectivo") {
+    modalRecibo({ id: pedidoId, items, total, pagos: meta.pagos, pagado: ahora, saldo: Math.max(0, total - ahora), ts, cliente, telefono: meta.telefono });
+  }
   toast(ok(msg), { texto: "Deshacer", fn: () => {
     E.db.anularVentas(items); E.db.borrarPedido(pedidoId);
     if (comp) E.db.borrarComprobante(pedidoId, []);
     toast("Venta deshecha, el stock volvió");
   } });
+}
+
+// ============================================================
+//  RECIBO: imagen lista para mandar por WhatsApp
+// ============================================================
+let logoRecibo = null;
+function cargarLogoRecibo() {
+  if (logoRecibo) return Promise.resolve(logoRecibo);
+  return new Promise((res) => { const im = new Image(); im.onload = () => res((logoRecibo = im)); im.onerror = () => res(null); im.src = "icons/logo.png"; });
+}
+async function crearRecibo(pe) {
+  try { await Promise.all(['800 40px "Barlow Condensed"', '700 30px "Barlow Condensed"', '400 30px Barlow', '500 30px Barlow', '600 30px Barlow', '700 30px Barlow'].map((f) => document.fonts.load(f))); } catch (e) {}
+  const logo = await cargarLogoRecibo();
+  const W = 1080, M = 70, NAVY = "#0d1b2a", CEL = "#8cc4ec", GRIS = "#6b7a8c", LINEA = "#e3e8ef";
+  const items = pe.items, filas = items.length;
+  const H = 1040 + filas * 96 + (pe.items.some((i) => i.descuento) ? 50 : 0) + (pe.saldo > 0 ? 60 : 0);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const F = (peso, tam, fam = "Barlow") => (x.font = `${peso} ${tam}px "${fam}", Arial, sans-serif`);
+  const txt = (t, px, py, col, al = "left") => { x.fillStyle = col; x.textAlign = al; x.fillText(t, px, py); };
+  // papel
+  x.fillStyle = "#ffffff"; x.fillRect(0, 0, W, H);
+  // encabezado
+  x.fillStyle = NAVY; x.fillRect(0, 0, W, 300);
+  if (logo) { x.save(); x.beginPath(); x.arc(M + 85, 150, 85, 0, Math.PI * 2); x.closePath(); x.fillStyle = "#fff"; x.fill();
+    x.beginPath(); x.arc(M + 85, 150, 80, 0, Math.PI * 2); x.clip(); x.drawImage(logo, M + 5, 70, 160, 160); x.restore(); }
+  F(800, 74, "Barlow Condensed"); txt("ES CÁBALA", M + 205, 150, "#ffffff");
+  F(500, 30); txt("Tienda de camisetas de fútbol · Resistencia, Chaco", M + 207, 198, CEL);
+  // título y datos
+  let y = 400;
+  F(800, 64, "Barlow Condensed"); txt("RECIBO DE PAGO", M, y, NAVY);
+  F(600, 30); txt("N° " + String(pe.id).slice(-6).toUpperCase(), W - M, y - 6, GRIS, "right");
+  y += 60;
+  const d = new Date(pe.ts);
+  F(400, 30); txt(d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }) + " · " + d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) + " hs", M, y, GRIS);
+  if (pe.cliente) { y += 46; F(400, 30); txt("Cliente:", M, y, GRIS); F(700, 30); txt(pe.cliente, M + 118, y, NAVY); }
+  y += 50; x.fillStyle = LINEA; x.fillRect(M, y, W - 2 * M, 3);
+  // tabla
+  y += 56; F(700, 26); txt("PRODUCTO", M, y, GRIS); txt("CANT.", W - M - 290, y, GRIS, "right"); txt("IMPORTE", W - M, y, GRIS, "right");
+  y += 20;
+  for (const it of items) {
+    y += 56; F(700, 34, "Barlow Condensed");
+    let nom = String(it.producto || "").toUpperCase();
+    while (x.measureText(nom).width > W - 2 * M - 420 && nom.length > 4) nom = nom.slice(0, -2);
+    if (nom !== String(it.producto || "").toUpperCase()) nom = nom.trim() + "…";
+    txt(nom, M, y, NAVY);
+    F(600, 32); txt(String(it.cantidad), W - M - 290, y, NAVY, "right"); txt(plata(it.precioUnitario * it.cantidad), W - M, y, NAVY, "right");
+    F(400, 26); txt(`Talle ${it.talle} · ${plata(it.precioUnitario)} c/u`, M, y + 32, GRIS);
+    y += 40; x.fillStyle = LINEA; x.fillRect(M, y, W - 2 * M, 2);
+  }
+  // totales
+  const desc = items.reduce((a, i) => a + (i.descuento || 0), 0);
+  y += 60;
+  if (desc) { F(500, 30); txt("Descuento", W - M - 300, y, GRIS, "right"); txt("-" + plata(desc), W - M, y, GRIS, "right"); y += 50; }
+  F(800, 44, "Barlow Condensed"); txt("TOTAL", W - M - 300, y + 6, NAVY, "right"); F(800, 60, "Barlow Condensed"); txt(plata(pe.total), W - M, y + 10, NAVY, "right");
+  y += 70;
+  const medios = [...new Set(pe.pagos.map((p) => p.medio))].join(" + ") || "—";
+  F(500, 30); txt("Forma de pago", W - M - 300, y, GRIS, "right"); F(700, 30); txt(medios, W - M, y, NAVY, "right");
+  if (pe.saldo > 0) {
+    y += 50; F(500, 30); txt("Pagó", W - M - 300, y, GRIS, "right"); F(700, 30); txt(plata(pe.pagado), W - M, y, NAVY, "right");
+    y += 50; F(500, 30); txt("Resta pagar", W - M - 300, y, "#b45309", "right"); F(700, 30); txt(plata(pe.saldo), W - M, y, "#b45309", "right");
+  }
+  // sello
+  const sello = pe.saldo > 0 ? "SEÑA" : "PAGADO", colS = pe.saldo > 0 ? "#b45309" : "#15803d";
+  x.save(); x.translate(M + 170, y - 20); x.rotate(-0.16);
+  x.strokeStyle = colS; x.lineWidth = 7; x.globalAlpha = 0.85;
+  F(800, 70, "Barlow Condensed"); const sw = x.measureText(sello).width + 60;
+  x.beginPath(); x.roundRect ? x.roundRect(-sw / 2, -58, sw, 92, 14) : x.rect(-sw / 2, -58, sw, 92); x.stroke();
+  txt(sello, 0, 12, colS, "center"); x.restore();
+  // pie
+  y = H - 210; x.fillStyle = LINEA; x.fillRect(M, y, W - 2 * M, 3);
+  F(800, 44, "Barlow Condensed"); txt("¡GRACIAS POR TU COMPRA!", W / 2, y + 70, NAVY, "center");
+  F(600, 30); txt("@escabala.tienda  ·  escabala.github.io", W / 2, y + 118, "#2f6ea5", "center");
+  F(400, 22); txt("Comprobante de pago interno · No válido como factura" + (pe.items[0]?.vendedor ? ` · Atendió: ${pe.items[0].vendedor}` : ""), W / 2, y + 162, GRIS, "center");
+  x.fillStyle = CEL; x.fillRect(0, H - 14, W, 14);
+  return new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.92));
+}
+async function compartirRecibo(pe, blob) {
+  const nombreArch = `recibo-escabala-${String(pe.id).slice(-6).toLowerCase()}.jpg`;
+  const file = new File([blob], nombreArch, { type: "image/jpeg" });
+  const texto = `¡Gracias por tu compra${pe.cliente ? ", " + pe.cliente : ""}! Te dejamos el recibo de tu pago en Es Cábala. Total: ${plata(pe.total)}.`;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: texto }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  // en compu o si el celu no deja compartir archivos: se descarga y se abre WhatsApp con el mensaje
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombreArch; document.body.appendChild(a); a.click(); a.remove();
+  const wa = pe.telefono ? linkWhatsApp(pe.telefono) : "https://wa.me/";
+  toast("Recibo descargado: adjuntalo en el chat de WhatsApp");
+  window.open(`${wa}?text=${encodeURIComponent(texto)}`, "_blank");
+}
+async function modalRecibo(pe, alVolver = null) {
+  abrirModal(`<h2>${icono("receipt", 22)} Recibo</h2><p class="meta">Armando el recibo…</p>`);
+  const blob = await crearRecibo(pe);
+  const url = URL.createObjectURL(blob);
+  abrirModal(`
+    ${alVolver ? `<button class="volver" id="r-volver">${icono("chevron-left", 18)} Volver</button>` : ""}
+    <h2>${icono("receipt", 22)} Recibo listo</h2>
+    <img class="recibo-vista" src="${url}" alt="Recibo">
+    <button class="boton" id="r-compartir">${icono("share-2", 20)} Compartir por WhatsApp</button>
+    <a class="boton sec" href="${url}" download="recibo-escabala-${String(pe.id).slice(-6).toLowerCase()}.jpg">${icono("download", 18)} Descargar</a>
+    <button class="boton sec" id="r-cerrar">Cerrar</button>`);
+  $("#r-compartir").onclick = () => compartirRecibo(pe, blob);
+  $("#r-cerrar").onclick = () => (alVolver ? alVolver() : cerrarModal());
+  if ($("#r-volver")) $("#r-volver").onclick = alVolver;
 }
 
 // ============================================================
@@ -1474,6 +1583,7 @@ function verPedido(pedidoId, alVolver = null) {
         ? `<div class="aviso" style="margin-top:10px;background:#3a2a0a;border-color:var(--alerta);color:#ffe2b0">${icono("triangle-alert", 18)} Falta cobrar <b>&nbsp;${plata(pe.saldo)}</b></div>
            <button class="boton" data-p="pagar">${icono("banknote", 20)} Registrar pago</button>`
         : `<p class="meta" style="margin:8px 0 0;color:var(--acento)">${icono("circle-check", 14)} Pagado completo</p>`}
+      ${pe.pagado > 0 ? `<button class="boton sec" data-p="recibo" style="margin-top:10px">${icono("receipt", 18)} Hacer recibo para WhatsApp</button>` : ""}
     </div>
 
     <div class="paso"><div class="paso-t">Envío</div>
@@ -1517,6 +1627,7 @@ function verPedido(pedidoId, alVolver = null) {
     if (acc === "volver") { alVolver(); return; }
     if (acc === "comp-ver") { verImagenGrande($("#p-comp")._img); return; }
     if (acc === "pagar") { modalRegistrarPago(pe, volver); return; }
+    if (acc === "recibo") { modalRecibo(pe, volver); return; }
     if (acc === "estado") { E.db.actualizarPedido(pedidoId, { tipo: "envio", envio: { ...e, estado: b.dataset.v } }); toast(ok(ESTADOS_ENVIO[b.dataset.v])); setTimeout(volver, 60); return; }
     if (acc === "editar-envio") { modalEditarEnvio(pe, volver); return; }
     if (acc === "copiar-envio") { copiarTexto(textoEnvio(pe), "Datos del envío copiados"); return; }
