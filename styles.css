@@ -372,7 +372,7 @@ body.con-carrito .toast { bottom: calc(150px + var(--seguro-abajo)); }
 .comp-mini img { width: 56px; height: 72px; object-fit: cover; border-radius: 8px; cursor: zoom-in; background: #fff; }
 .comp-mini span { flex: 1; font-size: 14px; }
 .comp-cargando { width: 56px; height: 72px; border-radius: 8px; background: var(--panel2); display: grid; place-items: center; color: var(--suave); }
-.marca { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; margin-top: 6px; padding: 2px 8px; border-radius: 6px; }
+.marca { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; margin-top: 6px; padding: 2px 7px; border-radius: 6px; line-height: 1.5; }
 .marca.ok { background: var(--acento-osc); color: var(--acento); }
 .marca.falta { background: #3a2a0a; color: var(--alerta); }
 .visor { position: fixed; inset: 0; z-index: 90; background: rgba(3,8,14,.96); display: flex; flex-direction: column; }
@@ -418,9 +418,9 @@ a.boton { text-decoration: none; }
 .fila.linea > span { flex-wrap: wrap; }
 
 /* Títulos con la letra condensada de la web */
-h1, h2, h3, .marca, .tile-pie b, .cabecera-equipo .ce-nombre { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .3px; }
+h1, h2, h3, div.marca, .tile-pie b, .cabecera-equipo .ce-nombre { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .3px; }
 h2 { text-transform: uppercase; font-weight: 800; }
-.marca { font-size: 22px; text-transform: uppercase; }
+div.marca { font-size: 22px; text-transform: uppercase; }
 
 /* Galería de fotos para la web (editar modelo) */
 .gal-editor { margin-top: 16px; background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px; }
@@ -439,3 +439,6 @@ h2 { text-transform: uppercase; font-weight: 800; }
 
 /* Recibo */
 .recibo-vista { width: 100%; border-radius: 12px; margin: 6px 0 14px; box-shadow: 0 6px 24px rgba(0,0,0,.35); background: #fff; }
+
+/* Comprobante cargado / recibo hecho: cuadrito verde con tilde */
+.marca.listo { background: #12351f; color: #5fd38d; border: 1px solid #2a6b43; font-weight: 700; }

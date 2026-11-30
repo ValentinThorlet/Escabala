@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el celular para que abra SIN internet.
 // Si cambiás algún archivo de la app, subí el número de VERSION.
-const VERSION = "escabala-v23";
+const VERSION = "escabala-v24";
 const ARCHIVOS = [
   "./",
   "./index.html",
