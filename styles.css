@@ -421,3 +421,18 @@ a.boton { text-decoration: none; }
 h1, h2, h3, .marca, .tile-pie b, .cabecera-equipo .ce-nombre { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .3px; }
 h2 { text-transform: uppercase; font-weight: 800; }
 .marca { font-size: 22px; text-transform: uppercase; }
+
+/* Galería de fotos para la web (editar modelo) */
+.gal-editor { margin-top: 16px; background: var(--panel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px; }
+.gal-cab { display: flex; justify-content: space-between; align-items: center; }
+.gal-cab b { display: inline-flex; align-items: center; gap: 6px; }
+.gal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gal-item { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--panel2); }
+.gal-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-num { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 1px 7px; }
+.gal-acc { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; background: rgba(8,16,26,.78); }
+.gal-acc button { flex: 1; border: 0; background: none; color: #fff; padding: 8px 0; display: grid; place-items: center; }
+.gal-acc button:disabled { opacity: .25; }
+.gal-acc button[data-gal="borrar"] { color: var(--peligro); }
+.gal-agregar { aspect-ratio: 3 / 4; border: 1.5px dashed var(--borde); border-radius: 10px; background: none; color: var(--acento);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; }

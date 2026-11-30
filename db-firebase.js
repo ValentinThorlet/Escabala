@@ -120,7 +120,7 @@ export function crearDbFirebase(config) {
     },
     eliminarProducto(id) {
       const b = writeBatch(db);
-      b.delete(doc(col.productos, id)); b.delete(doc(col.costos, id));
+      b.delete(doc(col.productos, id)); b.delete(doc(col.costos, id)); b.delete(doc(db, "galeria", id));
       enviar(b.commit());
     },
     cargarInicial() {
@@ -157,6 +157,20 @@ export function crearDbFirebase(config) {
     guardarGasto(g) { enviar(setDoc(doc(col.gastos), g)); },
     borrarGasto(id) { enviar(deleteDoc(doc(col.gastos, id))); },
     guardarConfig(datos) { enviar(setDoc(doc(col.config, "general"), datos, { merge: true })); },
+
+    // Galería de fotos para la web: colección aparte (fotos pesadas), se lee solo al abrir el modelo.
+    // En el producto queda solo la cantidad (galeriaN), así la web sabe si tiene fotos extra sin descargarlas.
+    guardarGaleria(id, fotos) {
+      const b = writeBatch(db);
+      if (fotos.length) b.set(doc(db, "galeria", id), { fotos, ts: Date.now() });
+      else b.delete(doc(db, "galeria", id));
+      b.update(doc(col.productos, id), { galeriaN: fotos.length });
+      enviar(b.commit());
+    },
+    async leerGaleria(id) {
+      try { const d = await getDoc(doc(db, "galeria", id)); return d.exists() ? (d.data().fotos || []) : []; }
+      catch (e) { console.warn(e); return []; }
+    },
 
     // Comprobantes: colección aparte, se descargan solo cuando alguien los abre
     guardarComprobante(pedidoId, imagen, idsVentas) {

@@ -351,6 +351,31 @@ function elegirComprobante(cb) {
   };
   selectorFotos.click();
 }
+// ------------------------------------------------------------
+//  GALERÍA PARA LA WEB: varias fotos por modelo (se eligen de a muchas)
+// ------------------------------------------------------------
+const GAL_MAX = 6, GAL_LIMITE = 950000;   // hasta 6 fotos y ~950 KB en total (límite de Firestore: 1 MB por documento)
+let selectorGaleria = null;
+function elegirFotosGaleria(cb) {
+  if (!selectorGaleria) {
+    selectorGaleria = document.createElement("input");
+    selectorGaleria.type = "file"; selectorGaleria.accept = "image/*"; selectorGaleria.multiple = true;
+    selectorGaleria.style.cssText = "position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0";
+    document.body.appendChild(selectorGaleria);
+  }
+  selectorGaleria.value = "";
+  selectorGaleria.onchange = async () => {
+    const archivos = [...(selectorGaleria.files || [])]; if (!archivos.length) return;
+    toast(`Preparando ${archivos.length === 1 ? "la foto" : archivos.length + " fotos"}…`);
+    const fotos = [];
+    for (const f of archivos) { const img = await comprimirComprobante(f, 820, 0.68); if (img) fotos.push(img); }
+    $("#toast").classList.add("oculto");
+    cb(fotos);
+  };
+  selectorGaleria.click();
+}
+const pesoFotos = (arr) => arr.reduce((a, f) => a + f.length, 0);
+
 function verImagenGrande(src, titulo = "Comprobante") {
   const capa = document.createElement("div");
   capa.className = "visor";
@@ -743,6 +768,8 @@ function modalEditar(id, alVolver = null) {
   const salir = () => (alVolver ? alVolver() : cerrarModal());
   const cambios = Object.fromEntries(TALLES.map((t) => [t, 0]));
   let foto = p.foto || "";
+  let galeria = null, galCambio = false;            // fotos extra para la web (se cargan aparte)
+  E.db.leerGaleria(p.id).then((f) => { if (galeria === null) { galeria = f; if ($("#gal-editor")) pintar(); } });
   const campos = ["e-precio", "e-costo", "e-pct", "e-titulo", "e-equipo", "e-modelo", "e-version"];
   const pintar = () => {
     const guardados = Object.fromEntries(campos.map((c) => [c, $("#" + c)?.value]));
@@ -756,6 +783,22 @@ function modalEditar(id, alVolver = null) {
           ${foto ? `<button class="boton sec chico" id="e-ajustar" style="margin-top:8px">${icono("arrow-up-down", 16)} Acomodar</button>
           <button class="boton peligro chico" id="e-sinfoto">${icono("trash-2", 16)} Quitar</button>` : ""}
         </div>
+      </div>
+      <div class="gal-editor" id="gal-editor">
+        <div class="gal-cab"><b>${icono("image", 18)} Fotos para la web</b><span class="meta">${galeria ? `${galeria.length}/${GAL_MAX}` : ""}</span></div>
+        <p class="meta" style="margin:4px 0 10px">La de arriba es la <b>principal</b> (la que se ve en el catálogo). Acá sumá las demás: escudo, logo, espalda, detalles… En la web aparecen en este orden.</p>
+        ${galeria === null ? `<p class="meta">Cargando fotos…</p>` : `
+        <div class="gal-grid">
+          ${galeria.map((g, i) => `<div class="gal-item"><img src="${g}" alt=""><span class="gal-num">${i + 2}</span>
+            <div class="gal-acc">
+              <button data-gal="izq" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Mover antes">${icono("chevron-left", 18)}</button>
+              <button data-gal="principal" data-i="${i}" aria-label="Usar como principal">${icono("check", 16)}</button>
+              <button data-gal="der" data-i="${i}" ${i === galeria.length - 1 ? "disabled" : ""} aria-label="Mover después">${icono("chevron-right", 18)}</button>
+              <button data-gal="borrar" data-i="${i}" aria-label="Quitar">${icono("trash-2", 16)}</button>
+            </div></div>`).join("")}
+          ${galeria.length < GAL_MAX ? `<button class="gal-agregar" id="gal-agregar">${icono("plus", 24)}<span>Agregar fotos</span></button>` : ""}
+        </div>
+        ${galeria.length ? `<p class="meta" style="margin-top:8px">${icono("chevron-left", 13)}${icono("chevron-right", 13)} cambian el orden · ${icono("check", 13)} la pasa a principal · ${icono("trash-2", 13)} la quita</p>` : ""}`}
       </div>
       <p class="sub" style="margin:14px 0 6px">Sumá lo que llegó o corregí el stock con − y +</p>
       ${TALLES.map((t) => {
@@ -791,6 +834,27 @@ function modalEditar(id, alVolver = null) {
     $("#e-foto").onclick = () => elegirImagen((url) => { foto = url; pintar(); }, { salida: 600 });
     if ($("#e-ajustar")) $("#e-ajustar").onclick = async () => { const r = await recortarImagen(foto, { salida: 600 }); if (r) { foto = r; pintar(); } };
     if ($("#e-sinfoto")) $("#e-sinfoto").onclick = () => { foto = ""; pintar(); };
+    if ($("#gal-agregar")) $("#gal-agregar").onclick = () => elegirFotosGaleria((nuevas) => {
+      let sumadas = 0;
+      for (const f of nuevas) {
+        if (galeria.length >= GAL_MAX) { toast(`Máximo ${GAL_MAX} fotos por modelo`); break; }
+        if (pesoFotos(galeria) + f.length > GAL_LIMITE) { toast("No entran más fotos: quitá alguna o usá fotos más simples"); break; }
+        galeria.push(f); sumadas++;
+      }
+      if (sumadas) { galCambio = true; pintar(); toast(ok(sumadas === 1 ? "Foto agregada" : `${sumadas} fotos agregadas`)); }
+    });
+    document.querySelectorAll("#gal-editor [data-gal]").forEach((b) => b.onclick = async () => {
+      const i = Number(b.dataset.i), acc = b.dataset.gal;
+      if (acc === "izq" && i > 0) [galeria[i - 1], galeria[i]] = [galeria[i], galeria[i - 1]];
+      else if (acc === "der" && i < galeria.length - 1) [galeria[i + 1], galeria[i]] = [galeria[i], galeria[i + 1]];
+      else if (acc === "borrar") galeria.splice(i, 1);
+      else if (acc === "principal") {
+        const r = await recortarImagen(galeria[i], { salida: 600 }); if (!r) return;
+        if (foto) galeria.splice(i, 1, foto); else galeria.splice(i, 1);   // la principal anterior pasa a la galería
+        foto = r;
+      } else return;
+      galCambio = true; pintar();
+    });
     $("#e-cancelar").onclick = salir;
     if ($("#e-volver")) $("#e-volver").onclick = salir;
     $("#e-calc").onclick = () => {
@@ -817,6 +881,7 @@ function modalEditar(id, alVolver = null) {
       if (nuevoTitulo !== (p.titulo || "")) datos.titulo = nuevoTitulo;
       if (foto !== (p.foto || "")) datos.foto = foto;
       if (Object.keys(datos).length) E.db.editarProducto(p.id, datos);
+      if (galCambio && galeria) E.db.guardarGaleria(p.id, galeria);
       if (Object.values(cambios).some(Boolean)) E.db.ajustarStock(p.id, cambios);
       toast(ok("Guardado")); salir();
     };

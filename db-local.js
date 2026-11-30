@@ -10,6 +10,7 @@ const K = {
   pedi: "escabala_pedidos",
   gast: "escabala_gastos",
   conf: "escabala_config",
+  gale: "escabala_galeria",
 };
 
 function leer(k, def) {
@@ -81,7 +82,13 @@ export function crearDbLocal() {
     },
     editarProducto(id, datos) { const p = prod(id); if (p) Object.assign(p, datos); emitir(); },
     agregarProducto(p) { productos.push({ ...p, id: uid() }); emitir(); },
-    eliminarProducto(id) { productos = productos.filter((p) => p.id !== id); emitir(); },
+    eliminarProducto(id) { productos = productos.filter((p) => p.id !== id); const g = leer(K.gale, {}); delete g[id]; escribir(K.gale, g); emitir(); },
+    guardarGaleria(id, fotos) {
+      const g = leer(K.gale, {}); if (fotos.length) g[id] = fotos; else delete g[id]; escribir(K.gale, g);
+      const p = productos.find((x) => x.id === id); if (p) p.galeriaN = fotos.length;
+      emitir();
+    },
+    async leerGaleria(id) { return leer(K.gale, {})[id] || []; },
     cargarInicial() { productos = structuredClone(STOCK_INICIAL); emitir(); },
 
     guardarEquipo(slug, datos) { equipos[slug] = { ...(equipos[slug] || {}), ...datos }; emitir(); },
