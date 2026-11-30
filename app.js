@@ -386,7 +386,12 @@ function verImagenGrande(src, titulo = "Comprobante") {
   document.body.appendChild(capa);
   capa.addEventListener("click", (e) => { if (e.target.closest("[data-cerrar]") || e.target.classList.contains("visor-img")) capa.remove(); });
 }
-const necesitaComprobante = (v) => v.medioPago !== "Efectivo";
+const necesitaComprobante = (v) => v.medioPago !== "Pendiente";          // todas las ventas cobradas llevan comprobante
+const esEfectivo = (v) => v.medioPago === "Efectivo";
+const tieneComprobante = (v) => !!(v.comprobante || v.recibo);           // en efectivo cuenta el recibo hecho desde la app
+const marcaComprobante = (v0, pagado) => tieneComprobante(v0)
+  ? `<span class="marca listo">${icono("file-check", 13)} ${v0.comprobante ? "Comprobante cargado" : "Recibo hecho"}</span>`
+  : necesitaComprobante(v0) && pagado > 0 ? `<span class="marca falta">${icono("file-x", 13)} Falta comprobante</span>` : "";
 
 // ============================================================
 //  ESTADO DE CONEXIÓN
@@ -704,9 +709,14 @@ function cargarLogoRecibo() {
 async function crearRecibo(pe) {
   try { await Promise.all(['800 40px "Barlow Condensed"', '700 30px "Barlow Condensed"', '400 30px Barlow', '500 30px Barlow', '600 30px Barlow', '700 30px Barlow'].map((f) => document.fonts.load(f))); } catch (e) {}
   const logo = await cargarLogoRecibo();
+  const fotosRecibo = {};
+  await Promise.all(pe.items.map((it) => new Promise((ok) => {
+    const p = prod(it.productoId), src = p?.foto; if (!src) return ok();
+    const im = new Image(); im.onload = () => { fotosRecibo[it.productoId] = im; ok(); }; im.onerror = () => ok(); im.src = src;
+  })));
   const W = 1080, M = 70, NAVY = "#0d1b2a", CEL = "#8cc4ec", GRIS = "#6b7a8c", LINEA = "#e3e8ef";
   const items = pe.items, filas = items.length;
-  const H = 1040 + filas * 96 + (pe.items.some((i) => i.descuento) ? 50 : 0) + (pe.saldo > 0 ? 60 : 0);
+  const H = 1040 + filas * 130 + (pe.items.some((i) => i.descuento) ? 50 : 0) + (pe.saldo > 0 ? 60 : 0);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d");
   const F = (peso, tam, fam = "Barlow") => (x.font = `${peso} ${tam}px "${fam}", Arial, sans-serif`);
@@ -732,14 +742,22 @@ async function crearRecibo(pe) {
   y += 56; F(700, 26); txt("PRODUCTO", M, y, GRIS); txt("CANT.", W - M - 290, y, GRIS, "right"); txt("IMPORTE", W - M, y, GRIS, "right");
   y += 20;
   for (const it of items) {
-    y += 56; F(700, 34, "Barlow Condensed");
+    // cuadrito con la foto de la camiseta
+    const ft = fotosRecibo[it.productoId], T = 96, fy = y + 16;
+    x.save(); x.beginPath(); x.roundRect ? x.roundRect(M, fy, T, T, 14) : x.rect(M, fy, T, T); x.clip();
+    x.fillStyle = "#eef2f6"; x.fillRect(M, fy, T, T);
+    if (ft) { const k = Math.max(T / ft.width, T / ft.height); x.drawImage(ft, M + (T - ft.width * k) / 2, fy + (T - ft.height * k) / 2, ft.width * k, ft.height * k); }
+    x.restore();
+    x.strokeStyle = LINEA; x.lineWidth = 2; x.beginPath(); x.roundRect ? x.roundRect(M, fy, T, T, 14) : x.rect(M, fy, T, T); x.stroke();
+    const tx = M + T + 24;
+    y += 62; F(700, 34, "Barlow Condensed");
     let nom = String(it.producto || "").toUpperCase();
-    while (x.measureText(nom).width > W - 2 * M - 420 && nom.length > 4) nom = nom.slice(0, -2);
+    while (x.measureText(nom).width > W - tx - 340 && nom.length > 4) nom = nom.slice(0, -2);
     if (nom !== String(it.producto || "").toUpperCase()) nom = nom.trim() + "…";
-    txt(nom, M, y, NAVY);
+    txt(nom, tx, y, NAVY);
     F(600, 32); txt(String(it.cantidad), W - M - 290, y, NAVY, "right"); txt(plata(it.precioUnitario * it.cantidad), W - M, y, NAVY, "right");
-    F(400, 26); txt(`Talle ${it.talle} · ${plata(it.precioUnitario)} c/u`, M, y + 32, GRIS);
-    y += 40; x.fillStyle = LINEA; x.fillRect(M, y, W - 2 * M, 2);
+    F(400, 26); txt(`Talle ${it.talle} · ${plata(it.precioUnitario)} c/u`, tx, y + 34, GRIS);
+    y += 70; x.fillStyle = LINEA; x.fillRect(M, y, W - 2 * M, 2);
   }
   // totales
   const desc = items.reduce((a, i) => a + (i.descuento || 0), 0);
@@ -768,7 +786,12 @@ async function crearRecibo(pe) {
   x.fillStyle = CEL; x.fillRect(0, H - 14, W, 14);
   return new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.92));
 }
+function marcarReciboHecho(pe) {
+  const ids = (pe.items || []).map((i) => i.id).filter(Boolean);
+  if (ids.length && !(pe.items || []).every((i) => i.recibo)) { E.db.marcarRecibo(ids); (pe.items || []).forEach((i) => (i.recibo = true)); }
+}
 async function compartirRecibo(pe, blob) {
+  marcarReciboHecho(pe);
   const nombreArch = `recibo-escabala-${String(pe.id).slice(-6).toLowerCase()}.jpg`;
   const file = new File([blob], nombreArch, { type: "image/jpeg" });
   const texto = `¡Gracias por tu compra${pe.cliente ? ", " + pe.cliente : ""}! Te dejamos el recibo de tu pago en Es Cábala. Total: ${plata(pe.total)}.`;
@@ -791,9 +814,10 @@ async function modalRecibo(pe, alVolver = null) {
     <h2>${icono("receipt", 22)} Recibo listo</h2>
     <img class="recibo-vista" src="${url}" alt="Recibo">
     <button class="boton" id="r-compartir">${icono("share-2", 20)} Compartir por WhatsApp</button>
-    <a class="boton sec" href="${url}" download="recibo-escabala-${String(pe.id).slice(-6).toLowerCase()}.jpg">${icono("download", 18)} Descargar</a>
+    <a class="boton sec" id="r-descargar" href="${url}" download="recibo-escabala-${String(pe.id).slice(-6).toLowerCase()}.jpg">${icono("download", 18)} Descargar</a>
     <button class="boton sec" id="r-cerrar">Cerrar</button>`);
   $("#r-compartir").onclick = () => compartirRecibo(pe, blob);
+  $("#r-descargar").addEventListener("click", () => marcarReciboHecho(pe));
   $("#r-cerrar").onclick = () => (alVolver ? alVolver() : cerrarModal());
   if ($("#r-volver")) $("#r-volver").onclick = alVolver;
 }
@@ -1525,7 +1549,7 @@ function vistaVentas() {
       <div class="marcas">
       ${pe.saldo > 0 ? `<span class="marca falta">${icono("banknote", 13)} ${pe.pagado ? "Seña" : "Reserva"} · debe ${plata(pe.saldo)}</span>` : ""}
       ${pe.tipo === "envio" ? `<span class="marca ${pe.envio?.estado === "entregado" ? "ok" : "envio"}">${icono("truck", 13)} ${ESTADOS_ENVIO[pe.envio?.estado] || "Envío"}</span>` : ""}
-      ${v0.comprobante ? `<span class="marca ok">${icono("paperclip", 13)} Comprobante</span>` : necesitaComprobante(v0) && pe.pagado > 0 ? `<span class="marca falta">${icono("file-x", 13)} Falta comprobante</span>` : ""}
+      ${marcaComprobante(v0, pe.pagado)}
       </div>
     </button>`;
   }
@@ -1583,7 +1607,7 @@ function verPedido(pedidoId, alVolver = null) {
         ? `<div class="aviso" style="margin-top:10px;background:#3a2a0a;border-color:var(--alerta);color:#ffe2b0">${icono("triangle-alert", 18)} Falta cobrar <b>&nbsp;${plata(pe.saldo)}</b></div>
            <button class="boton" data-p="pagar">${icono("banknote", 20)} Registrar pago</button>`
         : `<p class="meta" style="margin:8px 0 0;color:var(--acento)">${icono("circle-check", 14)} Pagado completo</p>`}
-      ${pe.pagado > 0 ? `<button class="boton sec" data-p="recibo" style="margin-top:10px">${icono("receipt", 18)} Hacer recibo para WhatsApp</button>` : ""}
+      ${pe.pagado > 0 && !esEfectivo(v0) ? `<button class="boton sec" data-p="recibo" style="margin-top:10px">${icono("receipt", 18)} Hacer recibo para WhatsApp</button>` : ""}
     </div>
 
     <div class="paso"><div class="paso-t">Envío</div>
@@ -1606,8 +1630,12 @@ function verPedido(pedidoId, alVolver = null) {
         ? `<div class="comp-mini" id="p-comp"><div class="comp-cargando">${icono("refresh-cw", 18)}</div><span>Cargando…</span></div>
            <div class="botones-fila"><button class="boton sec chico" data-p="comp-cambiar">${icono("paperclip", 16)} Cambiar</button>
            <button class="boton peligro chico" data-p="comp-quitar" style="margin-top:0">${icono("trash-2", 16)} Quitar</button></div>`
-        : `${necesitaComprobante(v0) && pe.pagado > 0 ? `<p class="meta" style="margin:0 0 8px;color:var(--alerta)">${icono("file-x", 14)} Falta el comprobante de esta venta</p>` : ""}
-           <button class="boton sec" data-p="comp-agregar">${icono("paperclip", 18)} Adjuntar comprobante</button>`}
+        : v0.recibo
+          ? `<p class="meta" style="margin:0 0 8px;color:#5fd38d">${icono("file-check", 14)} Recibo hecho y enviado</p>
+             <button class="boton sec" data-p="recibo">${icono("receipt", 18)} Volver a hacer el recibo</button>`
+          : `${necesitaComprobante(v0) && pe.pagado > 0 ? `<p class="meta" style="margin:0 0 8px;color:var(--alerta)">${icono("file-x", 14)} Falta el comprobante de esta venta</p>` : ""}
+           ${esEfectivo(v0) ? `<button class="boton" data-p="recibo">${icono("receipt", 18)} Hacer recibo para WhatsApp</button>` : ""}
+           <button class="boton sec" data-p="comp-agregar">${icono("paperclip", 18)} Adjuntar ${esEfectivo(v0) ? "foto de comprobante" : "comprobante"}</button>`}
     </div>
     <button class="boton sec" data-p="cerrar">Cerrar</button>
     <button class="boton peligro" data-p="anular-todo">${icono("undo-2", 18)} Anular ${items.length > 1 ? "pedido completo" : "venta"} (devuelve el stock)</button>`);
@@ -2133,7 +2161,7 @@ function vistaLogin() {
 // ============================================================
 function vistaMas() {
   const hoy = E.ventas.filter((v) => enPeriodo(v, "hoy"));
-  const faltan = agruparPedidos(E.ventas.filter((v) => necesitaComprobante(v) && !v.comprobante)).length;
+  const faltan = agruparPedidos(E.ventas.filter((v) => necesitaComprobante(v) && !tieneComprobante(v))).length;
   const { total } = valorPorEquipo();
   const item = (acc, ic, titulo, detalle = "", destacado = false) => `<button class="menu-item ${destacado ? "destacado" : ""}" data-acc="${acc}">
       <span class="mi-ico">${icono(ic, 22)}</span><span class="mi-txt"><b>${titulo}</b>${detalle ? `<small>${detalle}</small>` : ""}</span>${icono("chevron-right", 18, "suave")}</button>`;
@@ -2162,12 +2190,12 @@ function vistaMas() {
 }
 
 function modalComprobantes(filtro = "faltan") {
-  const pedidos = agruparPedidos(E.ventas).filter((pe) => necesitaComprobante(pe.items[0]) || pe.items[0].comprobante);
-  const faltan = pedidos.filter((pe) => !pe.items[0].comprobante);
-  const tienen = pedidos.filter((pe) => pe.items[0].comprobante);
+  const pedidos = agruparPedidos(E.ventas).filter((pe) => (necesitaComprobante(pe.items[0]) && pe.pagado > 0) || tieneComprobante(pe.items[0]));
+  const faltan = pedidos.filter((pe) => !tieneComprobante(pe.items[0]));
+  const tienen = pedidos.filter((pe) => tieneComprobante(pe.items[0]));
   const lista = filtro === "faltan" ? faltan : tienen;
   abrirModal(`<h2>${icono("paperclip", 22)} Comprobantes</h2>
-    <p class="sub">Ventas por transferencia o Mercado Pago. Tocá una para adjuntar o ver su comprobante.</p>
+    <p class="sub">Todas las ventas cobradas. En efectivo alcanza con hacer el recibo desde la app. Tocá una para resolverla.</p>
     <div class="chips">
       <button class="chip ${filtro === "faltan" ? "activo" : ""}" data-k="faltan">Faltan (${faltan.length})</button>
       <button class="chip ${filtro === "tienen" ? "activo" : ""}" data-k="tienen">Cargados (${tienen.length})</button>
@@ -2175,6 +2203,7 @@ function modalComprobantes(filtro = "faltan") {
     ${lista.length ? lista.map((pe) => { const v0 = pe.items[0]; return `<button class="tarjeta" data-k="ver" data-v="${esc(pe.id)}">
         <div class="fila"><div class="nombre" style="font-size:15px">${pe.items.length === 1 ? esc(v0.producto) : `Pedido · ${plural(unidades(pe.items), "camiseta")}`}</div><b>${plata(pe.total)}</b></div>
         <div class="meta">${fechaCorta(pe.ts)} · ${esc(v0.medioPago)}${v0.cliente ? ` · ${esc(v0.cliente)}` : ""} · ${esc(v0.vendedor)}</div>
+        <div class="marcas">${marcaComprobante(v0, pe.pagado)}</div>
       </button>`; }).join("") : `<div class="vacio">${filtro === "faltan" ? "¡No falta ningún comprobante!" : "Todavía no hay comprobantes cargados."}</div>`}
     <button class="boton sec" data-k="cerrar" style="margin-top:10px">Cerrar</button>`);
   $("#modal-caja").onclick = (ev) => {
