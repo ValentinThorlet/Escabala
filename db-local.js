@@ -83,6 +83,7 @@ export function crearDbLocal() {
     editarProducto(id, datos) { const p = prod(id); if (p) Object.assign(p, datos); emitir(); },
     agregarProducto(p) { productos.push({ ...p, id: uid() }); emitir(); },
     eliminarProducto(id) { productos = productos.filter((p) => p.id !== id); const g = leer(K.gale, {}); delete g[id]; escribir(K.gale, g); emitir(); },
+    marcarRecibo(idsVentas) { for (const v of ventas) if (idsVentas.includes(v.id)) v.recibo = true; emitir(); },
     guardarGaleria(id, fotos) {
       const g = leer(K.gale, {}); if (fotos.length) g[id] = fotos; else delete g[id]; escribir(K.gale, g);
       const p = productos.find((x) => x.id === id); if (p) p.galeriaN = fotos.length;

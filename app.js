@@ -788,7 +788,10 @@ async function crearRecibo(pe) {
 }
 function marcarReciboHecho(pe) {
   const ids = (pe.items || []).map((i) => i.id).filter(Boolean);
-  if (ids.length && !(pe.items || []).every((i) => i.recibo)) { E.db.marcarRecibo(ids); (pe.items || []).forEach((i) => (i.recibo = true)); }
+  if (ids.length && !(pe.items || []).every((i) => i.recibo)) {
+    try { E.db.marcarRecibo(ids); (pe.items || []).forEach((i) => (i.recibo = true)); }
+    catch (e) { console.warn("No se pudo marcar el recibo", e); }   // nunca frena el compartir
+  }
 }
 async function compartirRecibo(pe, blob) {
   marcarReciboHecho(pe);

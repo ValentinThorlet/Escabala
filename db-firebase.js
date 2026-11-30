@@ -158,6 +158,12 @@ export function crearDbFirebase(config) {
     borrarGasto(id) { enviar(deleteDoc(doc(col.gastos, id))); },
     guardarConfig(datos) { enviar(setDoc(doc(col.config, "general"), datos, { merge: true })); },
 
+    // Recibo hecho (ventas en efectivo): queda marcado en cada venta del pedido
+    marcarRecibo(idsVentas) {
+      const b = writeBatch(db);
+      for (const id of idsVentas) b.update(doc(col.ventas, id), { recibo: true });
+      enviar(b.commit());
+    },
     // Galería de fotos para la web: colección aparte (fotos pesadas), se lee solo al abrir el modelo.
     // En el producto queda solo la cantidad (galeriaN), así la web sabe si tiene fotos extra sin descargarlas.
     guardarGaleria(id, fotos) {
