@@ -16,12 +16,22 @@
 </head>
 <body>
   <header class="top">
+    <button id="btn-menu" class="icono" aria-label="Abrir menú" aria-controls="lateral" aria-expanded="false"></button>
     <div class="marca"><img src="icons/logo.png" alt="Es Cábala">Es Cábala <span>Stock</span></div>
     <div class="top-der">
       <span id="estado" class="estado">…</span>
-      <button id="btn-ajustes" class="icono" aria-label="Ajustes"></button>
+      <button id="btn-buscar" class="icono" data-acc="m-buscar" aria-label="Buscar"></button>
     </div>
   </header>
+
+  <!-- Menú de la izquierda: fijo en la computadora, se desliza en el celular -->
+  <div id="velo" class="velo"></div>
+  <aside id="lateral" class="lateral">
+    <div class="lateral-marca"><img src="icons/logo.png" alt=""><b>Es Cábala</b><button id="lateral-cerrar" class="icono" aria-label="Cerrar menú"></button></div>
+    <button id="lateral-buscar" class="lateral-buscar" data-acc="m-buscar"></button>
+    <nav id="lateral-menu" class="lateral-menu" aria-label="Menú"></nav>
+    <div class="lateral-abajo"><span id="estado-lateral" class="estado">…</span><div id="lateral-pie" class="lateral-menu"></div></div>
+  </aside>
 
   <main id="vista"></main>
 
