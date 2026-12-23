@@ -62,7 +62,9 @@ const nombre = (p) => (p.titulo && p.titulo.trim()) || tituloAuto(p.equipo, p.mo
 const pctSobreCosto = (precio, costo) => (costo > 0 ? Math.round(((precio - costo) / costo) * 100) : null);
 const fmtPct = (n) => `${n >= 0 ? "+" : ""}${n}%`;
 const redondearMil = (n) => Math.ceil(n / 1000) * 1000;
-const gananciaVenta = (v) => (v.costoUnitario > 0 ? v.total - v.costoUnitario * v.cantidad : null);
+// El costo que tenía al venderse. Si todavía no estaba cargado, se usa el que tiene ahora el modelo.
+const costoDeVenta = (v) => (v.costoUnitario > 0 ? v.costoUnitario : prod(v.productoId)?.costo || 0);
+const gananciaVenta = (v) => { const c = costoDeVenta(v); return c > 0 ? v.total - c * v.cantidad : null; };
 function textoGanancia(precio, costo) {
   if (!(costo > 0)) return "Sin costo cargado";
   if (!(precio > 0)) return "";
@@ -862,7 +864,7 @@ function tablaValorStock() {
       <div class="vs-fila vs-cab"><div>Equipo</div><div class="vs-num">Camisetas</div><div class="vs-num">Valor de venta</div></div>
       ${filas.map((f) => fila(esc(f.eq), f, insignia(f.eq, 26))).join("")}
       <div class="vs-fila vs-total">${fila("TOTAL", total).replace(/^<div class="vs-fila">|<\/div>$/g, "")}</div>
-      ${hayCostos ? `<div class="meta" style="margin-top:8px">Si venden todo, la ganancia sería <b style="color:var(--acento)">${plata(total.venta - total.costo)}</b>${total.sinCosto ? " (sin contar los modelos que no tienen costo cargado)" : ""}.</div>` : `<div class="meta" style="margin-top:8px">Cargá los costos en “Costos y ganancia” para ver también cuánto invirtieron.</div>`}
+      ${hayCostos ? `<div class="meta" style="margin-top:8px">Si venden todo, la ganancia sería <b style="color:var(--acento)">${plata(total.venta - total.costo)}</b>${total.sinCosto ? " (sin contar los modelos que no tienen costo cargado)" : ""}.</div>` : `<div class="meta" style="margin-top:8px">Cargá los costos en “Costos y ganancias” para ver también cuánto invirtieron.</div>`}
     </div>`;
 }
 function modalValorStock() {
@@ -1411,7 +1413,7 @@ function modalCostos() {
       </div>
       <p class="meta">${faltan ? `Faltan cargar ${faltan} de ${ps.length} costos.` : "Todos los costos cargados."}</p>`;
   };
-  let h = `<h2>${icono("coins", 22)} Costos y ganancia</h2>
+  let h = `<h2>${icono("coins", 22)} Cargar costos y precios</h2>
     <p class="sub">Escribí lo que pagaron por cada modelo y pasá al siguiente: se guarda solo. Podés cargar todos sin salir.</p>
     <div id="co-resumen">${resumen()}</div>`;
   let eq = null;
@@ -1921,7 +1923,7 @@ function resumenPlata(periodo) {
   const pedidos = agruparPedidos(ventas);
   const pagos = todosLosPagos().filter((p) => enP(p.ts));
   const gastos = E.gastos.filter((g) => enP(g.ts));
-  const conCosto = ventas.filter((v) => v.costoUnitario > 0);
+  const conCosto = ventas.filter((v) => costoDeVenta(v) > 0);
   const r = {
     ventas, pedidos, pagos, gastos,
     vendido: ventas.reduce((a, v) => a + v.total, 0),
@@ -1934,7 +1936,7 @@ function resumenPlata(periodo) {
     gastosEfectivo: gastos.filter((g) => g.medio === "Efectivo").reduce((a, g) => a + g.monto, 0),
     enviosNuestros: pedidos.filter((pe) => pe.envio && !pe.envio.pagaCliente).reduce((a, pe) => a + (pe.envio.costo || 0), 0),
     ganBruta: conCosto.reduce((a, v) => a + gananciaVenta(v), 0),
-    costoVendido: conCosto.reduce((a, v) => a + v.costoUnitario * v.cantidad, 0),
+    costoVendido: conCosto.reduce((a, v) => a + costoDeVenta(v) * v.cantidad, 0),
     ventasSinCosto: ventas.length - conCosto.length,
     porCobrar: todosLosPedidos().reduce((a, pe) => a + pe.saldo, 0),
   };
@@ -1986,7 +1988,7 @@ function vistaReportes() {
       ${linea("Envíos que pagamos nosotros", r.enviosNuestros)}
       <div class="fila" style="padding-top:10px"><b>Ganancia neta</b><b style="color:var(--acento);font-size:20px">${plata(r.neta)}</b></div>
     </div>
-    ${r.ventasSinCosto ? `<p class="meta" style="margin-top:8px">${icono("info", 14)} ${plural(r.ventasSinCosto, "venta")} sin costo cargado no entra${r.ventasSinCosto === 1 ? "" : "n"} en la ganancia. Cargalos en “Costos y ganancia”.</p>` : ""}
+    ${r.ventasSinCosto ? `<p class="meta" style="margin-top:8px">${icono("info", 14)} ${plural(r.ventasSinCosto, "venta")} sin costo cargado no entra${r.ventasSinCosto === 1 ? "" : "n"} en la ganancia. Cargalos en “Costos y ganancias”.</p>` : ""}
     ${r.descuentos ? `<p class="meta" style="margin-top:6px">Descuentos hechos: <b>${plata(r.descuentos)}</b></p>` : ""}
     <p class="meta" style="margin-top:6px">En stock: ${unidStock} camisetas (${plata(valorStock)})</p></section>`;
 
@@ -2029,7 +2031,7 @@ function modalGastos(periodo = "mes") {
           <div style="display:flex;align-items:center;gap:8px"><b>${plata(g.monto)}</b>
           <button class="icono-btn" data-g="borrar" data-v="${g.id}" aria-label="Borrar">${icono("trash-2", 16)}</button></div></div>
       </div>`).join("") : `<div class="vacio">No hay gastos en este período.</div>`}
-    <p class="meta" style="margin-top:10px">${icono("info", 14)} Las camisetas que compran <b>no</b> van acá: eso se carga en “Costos y ganancia”.</p>
+    <p class="meta" style="margin-top:10px">${icono("info", 14)} Las camisetas que compran <b>no</b> van acá: eso se carga en “Costos y ganancias”.</p>
     <button class="boton sec" data-g="cerrar" style="margin-top:10px">Cerrar</button>`);
   $("#modal-caja").onclick = async (ev) => {
     const b = ev.target.closest("[data-g]"); if (!b) return;
@@ -2181,6 +2183,106 @@ function vistaLogin() {
 // ============================================================
 //  RENDER Y EVENTOS
 // ============================================================
+// ============================================================
+//  VISTA: COSTOS Y GANANCIAS (todo lo cargado: lo vendido + lo que queda)
+// ============================================================
+function cuentasPorModelo() {
+  const m = new Map();
+  const nueva = (id, x) => ({ id, vendidas: 0, vendido: 0, costoVendidas: 0, vendidoConCosto: 0, sinCosto: 0, quedan: 0, costoQuedan: 0, valeQuedan: 0, ventas: [], ...x });
+  for (const p of ordenarProductos(E.productos)) {
+    const n = disponible(p);
+    m.set(p.id, nueva(p.id, { p, equipo: p.equipo, titulo: nombre(p), version: p.version, quedan: n, costoQuedan: n * (p.costo || 0), valeQuedan: n * (p.precio || 0), faltaCosto: n > 0 && !(p.costo > 0) }));
+  }
+  for (const v of E.ventas) {
+    // Un modelo borrado sigue contando: la plata entró igual
+    if (!m.has(v.productoId)) m.set(v.productoId, nueva(v.productoId, { equipo: v.equipo || "Otros", titulo: v.producto || "Modelo borrado", version: "Ya no está en el stock" }));
+    const f = m.get(v.productoId), c = costoDeVenta(v);
+    f.vendidas += v.cantidad; f.vendido += v.total; f.ventas.push(v);
+    if (c > 0) { f.costoVendidas += c * v.cantidad; f.vendidoConCosto += v.total; } else f.sinCosto += v.cantidad;
+  }
+  for (const f of m.values()) {
+    f.cargadas = f.vendidas + f.quedan; f.costo = f.costoVendidas + f.costoQuedan;
+    f.ganancia = f.vendidoConCosto - f.costoVendidas; f.porGanar = f.faltaCosto ? 0 : f.valeQuedan - f.costoQuedan;
+    f.incompleto = f.faltaCosto || f.sinCosto > 0;
+  }
+  return [...m.values()].filter((f) => f.cargadas > 0);
+}
+const sumaDe = (l, k) => l.reduce((a, x) => a + x[k], 0);
+
+function vistaCostos() {
+  const F = cuentasPorModelo(), r = resumenPlata("todo"), T = (k) => sumaDe(F, k);
+  const costo = T("costo"), porGanar = T("porGanar"), incompletos = F.filter((f) => f.p && !(f.p.costo > 0)), borradas = sumaDe(F.filter((f) => !f.p), "sinCosto"), hayCosto = costo > 0;
+  const pct = costo ? Math.round((r.cobrado / costo) * 100) : 0, falta = costo - r.cobrado;
+  const cab = `<div class="cab-vista"><div><h2>Costos y ganancias</h2><p class="sub">Todo lo que cargaron en la app: lo que ya vendieron y lo que queda.</p></div>
+      <button class="boton" data-acc="s-costos-cargar">${icono("pencil", 18)} Cargar costos y precios</button></div>`;
+  if (!F.length) return cab + `<div class="vacio">Todavía no hay camisetas cargadas.</div>`;
+  const linea = (t, n, resta = false) => `<div class="fila linea"><span>${t}</span><b>${resta && n ? "-" : ""}${plata(n)}</b></div>`;
+  const reng = (t, det, u, c, v) => `<div class="cg-res"><span><b>${t}</b><small>${det}</small></span><span class="n" data-l="Camisetas">${u}</span><span class="n" data-l="Costaron">${plata(c)}</span><span class="n" data-l="Venta">${plata(v)}</span></div>`;
+
+  let h = cab + (incompletos.length ? `<button class="aviso-costo" data-acc="s-costos-cargar">${icono("info", 18)}<span><b>${incompletos.length === 1 ? "Falta el costo de 1 modelo" : `Faltan los costos de ${incompletos.length} modelos`}.</b> Los totales están incompletos hasta que los carguen.</span></button>` : "") + `
+    <div class="kpis">
+      <div class="kpi destacado"><div class="l">Costo de todo lo cargado</div><div class="v">${hayCosto ? plata(costo) : "—"}</div><div class="pie">${plural(T("cargadas"), "camiseta")}</div></div>
+      <div class="kpi"><div class="l">Vendido hasta hoy</div><div class="v">${plata(r.vendido)}</div><div class="pie">${plural(T("vendidas"), "camiseta")}</div></div>
+      <div class="kpi destacado"><div class="l">Ganancia neta hasta hoy</div><div class="v" ${r.neta < 0 ? 'style="color:var(--peligro)"' : ""}>${r.costoVendido ? plata(r.neta) : "—"}</div><div class="pie">Con gastos ya descontados</div></div>
+      <div class="kpi"><div class="l">Falta ganar con el stock</div><div class="v">${hayCosto ? plata(porGanar) : "—"}</div><div class="pie">Si venden todo a precio de lista</div></div>
+    </div>
+    <div class="paneles">
+      <section class="panel completo"><h3>Resumen de todo</h3>
+        <div class="cg-res cab"><span></span><span class="n">Camisetas</span><span class="n">Costaron</span><span class="n">Venta</span></div>
+        ${reng("Ya vendidas", "Lo que cobraron o les deben", T("vendidas"), T("costoVendidas"), r.vendido)}
+        ${reng("En stock", "A precio de lista", T("quedan"), T("costoQuedan"), T("valeQuedan"))}
+        <div class="cg-tot">${reng("Total cargado", "Vendidas más stock", T("cargadas"), costo, r.vendido + T("valeQuedan"))}</div>
+      </section>
+      <section class="panel"><h3>Cuánto recuperaron</h3>
+        ${hayCosto ? `<div class="meta-num">${pct}% <small>de ${plata(costo)}</small></div>
+        <div class="barra gruesa ${falta <= 0 ? "lista" : ""}"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>
+        <div class="meta">Ya cobraron <b>${plata(r.cobrado)}</b>. ${falta > 0 ? `Faltan <b>${plata(falta)}</b> para cubrir lo que costó toda la mercadería.` : `Ya cubrieron el costo de toda la mercadería${falta < 0 ? ` y les sobran <b>${plata(-falta)}</b>, sin contar gastos` : ""}.`}${r.porCobrar ? ` Además, les deben ${plata(r.porCobrar)}.` : ""}</div>` : `<div class="meta">Carguen los costos para ver cuánto recuperaron.</div>`}
+      </section>
+      <section class="panel"><h3>De dónde sale la ganancia</h3>
+        ${linea("Ganancia de las camisetas vendidas", r.ganBruta)}
+        ${r.comisiones ? linea("Comisiones de Mercado Pago", r.comisiones, true) : ""}
+        ${linea("Gastos", r.totalGastos, true)}
+        ${linea("Envíos que pagaron ustedes", r.enviosNuestros, true)}
+        ${linea("<b>Ganancia neta hasta hoy</b>", r.neta)}
+        ${linea("Falta ganar con el stock", porGanar)}
+        <div class="fila" style="padding-top:10px"><b>Ganancia si venden todo</b><b style="color:var(--acento);font-size:20px">${plata(r.neta + porGanar)}</b></div>
+      </section>
+    </div>
+    <h3>Por modelo</h3><p class="meta" style="margin:-6px 0 12px">Tocá un modelo para ver el detalle y sus ventas.</p>`;
+
+  for (const eq of [...new Set(F.map((f) => f.equipo))]) {
+    const L = F.filter((f) => f.equipo === eq);
+    h += `<section class="grupo-equipo cg"><div class="cg-eq">${insignia(eq, 30)}<b>${esc(eq)}</b><span>Costó ${plata(sumaDe(L, "costo"))} · Ganancia ${plata(sumaDe(L, "ganancia"))}</span></div>
+      <div class="cg-fila cab" aria-hidden="true"><span>Modelo</span><span class="n">Cargadas</span><span class="n">Vendidas</span><span class="n">Quedan</span><span class="n">Costo total</span><span class="n">Vendido</span><span class="n">Ganancia</span></div>
+      ${L.map((f) => `<button class="tarjeta cg-fila" data-acc="co-ver" data-v="${esc(f.id)}"><span class="cg-mod">${f.p?.foto ? `<img class="miniatura chica" src="${f.p.foto}" alt="">` : insignia(eq, 38)}<span><b>${esc(f.titulo)}</b><small>${esc(f.version || "")}</small></span></span>
+        <span class="n" data-l="Cargadas">${f.cargadas}</span><span class="n" data-l="Vendidas">${f.vendidas}</span><span class="n" data-l="Quedan">${f.quedan}</span>
+        <span class="n" data-l="Costo total">${f.costo ? plata(f.costo) : "—"}${f.incompleto ? `<small class="falta">Falta costo</small>` : ""}</span><span class="n" data-l="Vendido">${f.vendido ? plata(f.vendido) : "—"}</span>
+        <span class="n ${!f.costoVendidas ? "" : f.ganancia < 0 ? "gan neg" : "gan"}" data-l="Ganancia">${f.costoVendidas ? plata(f.ganancia) : "—"}</span></button>`).join("")}</section>`;
+  }
+  return h + `<p class="meta">${icono("info", 14)} “Cargadas” son las vendidas más las que quedan. Si alguna vez bajaron stock a mano (una fallada o un regalo), esa no entra en la cuenta.${borradas ? ` Hay ${plural(borradas, "vendida")} de modelos borrados sin costo guardado: suman en lo vendido, pero no en la ganancia.` : ""}</p>`;
+}
+
+function modalCuentaModelo(id) {
+  const f = cuentasPorModelo().find((x) => x.id === id); if (!f) { cerrarModal(); return; }
+  const l = (t, v) => `<div class="fila linea"><span>${t}</span><b>${v}</b></div>`, volver = () => modalCuentaModelo(id), c = f.p?.costo || 0;
+  const vs = [...f.ventas].sort((a, b) => b.ts - a.ts);
+  abrirModal(`<h2>${esc(f.titulo)}</h2><p class="sub">${esc(f.equipo)} · ${esc(f.version || "")}</p>
+    ${f.p ? l("Costo por camiseta", c ? plata(c) : "Sin cargar") + l("Precio de lista", plata(f.p.precio)) + (c ? `<p class="meta" style="margin:8px 0">${textoGanancia(f.p.precio, c)}</p>` : "") : ""}
+    <h3>Las ${f.cargadas} que cargaron</h3>
+    ${l("Costo total", f.costo ? plata(f.costo) : "—")}
+    ${l(`Vendidas: ${f.vendidas}`, plata(f.vendido))}
+    ${l("Ganancia de las vendidas", f.costoVendidas ? plata(f.ganancia) : "—")}
+    ${l(`Quedan: ${f.quedan}, a precio de lista`, plata(f.valeQuedan))}
+    ${l("Falta ganar si las venden", f.faltaCosto ? "Falta el costo" : plata(f.porGanar))}
+    ${f.sinCosto ? `<p class="meta" style="margin-top:8px">${icono("info", 14)} ${plural(f.sinCosto, "vendida")} sin costo: no entra${f.sinCosto === 1 ? "" : "n"} en la ganancia.</p>` : ""}
+    ${f.p ? `<button class="boton" data-cm="editar" style="margin-top:14px">${icono("pencil", 18)} Cambiar costo o precio</button>` : ""}
+    ${vs.length ? `<h3>Ventas</h3>` + vs.map((v) => { const g = gananciaVenta(v); return `<button class="renglon" data-cm="venta" data-v="${esc(v.pedidoId || v.id)}"><span class="rg-txt"><b>Talle ${esc(v.talle)}${v.cantidad > 1 ? ` × ${v.cantidad}` : ""}${v.cliente ? ` · ${esc(v.cliente)}` : ""}</b><small>${fechaCorta(v.ts)} · ${g === null ? "sin costo cargado" : g < 0 ? `perdieron ${plata(-g)}` : `ganaron ${plata(g)}`}</small></span><span class="rg-num">${plata(v.total)}</span></button>`; }).join("") : ""}`);
+  $("#modal-caja").onclick = (ev) => {
+    const b = ev.target.closest("[data-cm]"); if (!b) return;
+    if (b.dataset.cm === "editar") modalEditar(id, volver); else verPedido(b.dataset.v, volver);
+  };
+}
+
 // ============================================================
 //  CUENTAS POR DÍA, COMPARACIÓN Y META
 // ============================================================
@@ -2554,7 +2656,7 @@ async function exportarExcel(periodo) {
   const pedidos = agruparPedidos(ventas);
   const pagos = todosLosPagos().filter((p) => enP(p.ts)).sort((a, b) => a.ts - b.ts);
   const gastos = E.gastos.filter((g) => enP(g.ts)).sort((a, b) => a.ts - b.ts);
-  const conCosto = ventas.filter((v) => v.costoUnitario > 0);
+  const conCosto = ventas.filter((v) => costoDeVenta(v) > 0);
   const ganBruta = conCosto.reduce((a, v) => a + gananciaVenta(v), 0);
   const comisiones = pagos.reduce((a, p) => a + (p.comision || 0), 0);
   const totGastos = gastos.reduce((a, g) => a + g.monto, 0);
@@ -2576,7 +2678,7 @@ async function exportarExcel(periodo) {
     return {
       Fecha: f(v.ts), Hora: hr(v.ts), Pedido: v.pedidoId || v.id, Producto: v.producto, Equipo: v.equipo, Talle: v.talle,
       Cantidad: v.cantidad, "Precio unit.": v.precioUnitario, Descuento: v.descuento || 0, Total: v.total,
-      "Costo unit.": v.costoUnitario || "", Ganancia: gananciaVenta(v) ?? "", "Medio de pago": v.medioPago,
+      "Costo unit.": costoDeVenta(v) || "", Ganancia: gananciaVenta(v) ?? "", "Medio de pago": v.medioPago,
       Cliente: v.cliente || "", Vendió: v.vendedor, Entrega: pe?.tipo === "envio" ? "Envío" : "En mano",
       "Estado envío": pe?.envio ? ESTADOS_ENVIO[pe.envio.estado] || "" : "", "Saldo del pedido": pe?.saldo || 0,
       Comprobante: v.comprobante ? "Sí" : "",
@@ -2637,7 +2739,7 @@ function pintarLateral() {
     <h4>Ventas y caja</h4>
     ${acc("m-pendientes", "list-checks", "Pendientes", nPend)}${acc("m-comprobantes", "paperclip", "Comprobantes", faltan)}${acc("ve-cierre", "lock", "Cierre de caja")}${acc("m-clientes", "users", "Clientes")}
     <h4>Plata</h4>
-    ${acc("m-gastos", "hand-coins", "Gastos")}${acc("s-costos", "coins", "Costos y ganancia")}${acc("m-excel", "file-spreadsheet", "Exportar a Excel")}
+    ${acc("m-gastos", "hand-coins", "Gastos")}${tab("costos", "coins", "Costos y ganancias")}${acc("m-excel", "file-spreadsheet", "Exportar a Excel")}
     <h4>Mercadería</h4>
     ${acc("s-ingreso", "package", "Ingresar mercadería")}${acc("m-reposicion", "truck", "Reposición")}`;
   $("#lateral-pie").innerHTML = `<button data-acc="m-ajustes">${icono("settings", 19)}<span>Ajustes${E.vendedor ? `<small>${esc(E.vendedor)}</small>` : ""}</span></button>`;
@@ -2649,7 +2751,7 @@ function render() {
   $("#tabs").style.display = "";
   pintarTabs();
   pintarLateral();
-  const vistas = { inicio: vistaInicio, vender: vistaVender, stock: vistaStock, ventas: vistaVentas, reportes: vistaReportes };
+  const vistas = { inicio: vistaInicio, vender: vistaVender, stock: vistaStock, ventas: vistaVentas, reportes: vistaReportes, costos: vistaCostos };
   $("#vista").innerHTML = vistas[E.tab]();
   pintarBarraCarrito();
   pintarEstado();
@@ -2725,7 +2827,9 @@ document.addEventListener("click", (ev) => {
     case "s-ingreso": modalIngreso(); return;
     case "s-ordenar": modalOrdenar(); return;
     case "s-nombres": modalNombres(); return;
-    case "s-costos": modalCostos(); return;
+    case "s-costos": E.tab = "costos"; render(); window.scrollTo(0, 0); return;
+    case "s-costos-cargar": modalCostos(); return;
+    case "co-ver": modalCuentaModelo(v); return;
     case "s-copiar": copiarTexto(textoStock(), "Lista copiada, pegala en WhatsApp"); return;
     case "ve-periodo": E.periodoVentas = v; break;
     case "ve-ver": verPedido(v); return;

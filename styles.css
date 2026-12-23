@@ -711,3 +711,47 @@ button.kpi { text-align: left; width: 100%; font-size: inherit; display: flex; f
   .enlace:hover { text-decoration: underline; }
   button.kpi:hover { border-color: #a9bbcd; }
 }
+
+
+/* ================= v28: Costos y ganancias ================= */
+.aviso-costo { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--alerta-borde); border-radius: var(--radio); background: var(--alerta-fondo); color: var(--alerta); font-size: 15px; }
+.aviso-costo svg { flex: none; }
+.n { text-align: right; }
+.cg-res { display: grid; grid-template-columns: minmax(0, 1fr) 1fr 1fr; gap: 8px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--borde); }
+.cg-res small, .cg-mod small { display: block; font-size: 14px; font-weight: 400; color: var(--suave); }
+.cg-res > span:first-child { grid-column: 1 / -1; }
+.cg-res .n, .cg-fila .n { text-align: left; font-weight: 600; min-width: 0; }
+.cg-res .n::before, .cg-fila .n::before { content: attr(data-l); display: block; font-size: 13px; font-weight: 400; color: var(--suave); }
+.cg-res.cab, .cg-fila.cab { display: none; }
+.cg-tot .cg-res { background: var(--acento-osc); margin: 0 -16px -16px; padding: 14px 16px; border-radius: 0 0 var(--radio) var(--radio); }
+.cg-eq { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 14px 0 10px; }
+.cg-eq b { font-size: 18px; font-weight: 700; }
+.cg-eq span:last-child { color: var(--suave); font-size: 15px; }
+.cg-fila { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; width: 100%; text-align: left; }
+.cg-mod { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cg-mod b { font-weight: 600; overflow-wrap: anywhere; }
+.cg-fila .falta { display: block; font-size: 13px; font-weight: 500; color: var(--alerta); }
+.cg-fila .gan { color: var(--exito); }
+.cg-fila .gan.neg { color: var(--peligro); }
+@media (min-width: 900px) {
+  .cg-res { grid-template-columns: minmax(0, 1fr) 130px 160px 160px; gap: 16px; }
+  .cg-res > span:first-child { grid-column: auto; }
+  .cg-res .n, .cg-fila .n { text-align: right; }
+  .cg-res .n::before, .cg-fila .n::before { content: none; }
+  .cg-res.cab { display: grid; border: 0; padding: 0 0 8px; }
+  .cg-res.cab .n, .cg-fila.cab span { font-size: 14px; font-weight: 500; color: var(--suave); }
+  .cg-tot .cg-res { margin: 0 -20px -20px; padding: 16px 20px; }
+  .cg-eq { padding: 14px 18px; border-bottom: 1px solid var(--borde); }
+  .cg-eq span:last-child { margin-left: auto; }
+  .cg-fila { grid-template-columns: minmax(0, 1fr) 72px 72px 60px 104px 104px 104px; gap: 12px; align-items: center; }
+  .cg-fila.cab { display: grid; padding: 10px 18px; border-bottom: 1px solid var(--borde); }
+  .cg-mod { grid-column: auto; }
+}
+@media (min-width: 900px) and (max-width: 1080px) {
+  main .kpis:not(.dos) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cg-res { grid-template-columns: minmax(0, 1fr) 90px 110px 110px; }
+  .cg-fila { grid-template-columns: minmax(0, 1fr) 60px 50px 84px 84px 84px; gap: 8px; }
+  .cg-fila > span:nth-child(2), .cg-mod .miniatura, .cg-mod .insignia { display: none; }
+  .cg-mod b { font-size: 15px; }
+  .cg-fila.cab span { font-size: 13px; }
+}
