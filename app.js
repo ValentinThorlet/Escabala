@@ -393,8 +393,11 @@ function verImagenGrande(src, titulo = "Comprobante") {
 const necesitaComprobante = (v) => v.medioPago !== "Pendiente";          // todas las ventas cobradas llevan comprobante
 const esEfectivo = (v) => v.medioPago === "Efectivo";
 const tieneComprobante = (v) => !!(v.comprobante || (v.recibo && esEfectivo(v)));           // en efectivo cuenta el recibo hecho desde la app
+// Una venta puede tener varios comprobantes (seña, resto…). Cada foto va en su documento.
+// Las ventas viejas no tienen la lista: su única foto está guardada con el id del pedido.
+const listaComprobantes = (v0, pedidoId) => !v0.comprobante ? [] : (v0.comprobantes?.length ? v0.comprobantes : [pedidoId]);
 const marcaComprobante = (v0, pagado) => tieneComprobante(v0)
-  ? `<span class="marca listo">${icono("file-check", 13)} ${v0.comprobante ? "Comprobante cargado" : "Recibo hecho"}</span>`
+  ? `<span class="marca listo">${icono("file-check", 13)} ${!v0.comprobante ? "Recibo hecho" : v0.comprobantes?.length > 1 ? `${v0.comprobantes.length} comprobantes` : "Comprobante cargado"}</span>`
   : necesitaComprobante(v0) && pagado > 0 ? `<span class="marca falta">${icono("file-x", 13)} Falta comprobante</span>` : "";
 
 // ============================================================
@@ -694,7 +697,7 @@ function confirmarCobro() {
   const comp = C.comprobante;
   if (comp) items.forEach((it) => (it.comprobante = true));
   E.db.registrarPedido(items, meta);
-  if (comp) E.db.guardarComprobante(pedidoId, comp, items.map((i) => i.id));
+  if (comp) E.db.guardarComprobante(pedidoId, comp, items.map((i) => i.id), [pedidoId]);
   E.carrito = []; E.cobrando = false; E.cobro = nuevoCobro(); E.venta = nuevaVenta();
   render(); window.scrollTo(0, 0);
   const msg = ahora < total ? `Reserva registrada · debe ${plata(total - ahora)}` : `Venta registrada · ${plata(total)}`;
@@ -1593,6 +1596,7 @@ function verPedido(pedidoId, alVolver = null) {
   const comisiones = pe.pagos.reduce((a, p) => a + (p.comision || 0), 0);
   const e = pe.envio;
   const volver = () => verPedido(pedidoId, alVolver);
+  const comps = listaComprobantes(v0, pedidoId);
   abrirModal(`
     ${alVolver ? `<button class="volver" data-p="volver">${icono("chevron-left", 18)} Volver a la lista</button>` : ""}
     <h2>${items.length === 1 ? esc(v0.producto) : "Pedido"}</h2>
@@ -1646,9 +1650,11 @@ function verPedido(pedidoId, alVolver = null) {
 
     <div class="paso"><div class="paso-t">Comprobante</div>
       ${v0.comprobante
-        ? `<div class="comp-mini" id="p-comp"><div class="comp-cargando">${icono("refresh-cw", 18)}</div><span>Cargando…</span></div>
-           <div class="botones-fila"><button class="boton sec chico" data-p="comp-cambiar">${icono("paperclip", 16)} Cambiar</button>
-           <button class="boton peligro chico" data-p="comp-quitar" style="margin-top:0">${icono("trash-2", 16)} Quitar</button></div>`
+        ? comps.map((c, n) => `${comps.length > 1 ? `<p class="meta" style="margin:0 0 6px">Comprobante ${n + 1}</p>` : ""}
+           <div class="comp-mini" data-comp="${esc(c)}"><div class="comp-cargando">${icono("refresh-cw", 18)}</div><span>Cargando…</span></div>
+           <div class="botones-fila" style="margin-bottom:14px"><button class="boton sec chico" data-p="comp-cambiar" data-v="${esc(c)}">${icono("paperclip", 16)} Cambiar</button>
+           <button class="boton peligro chico" data-p="comp-quitar" data-v="${esc(c)}" style="margin-top:0">${icono("trash-2", 16)} Quitar</button></div>`).join("")
+          + `<button class="boton sec" data-p="comp-agregar">${icono("plus", 18)} Agregar otro comprobante</button>`
         : v0.recibo && esEfectivo(v0)
           ? `<p class="meta" style="margin:0 0 8px;color:var(--exito)">${icono("file-check", 14)} Recibo hecho</p>
              <button class="boton sec" data-p="recibo">${icono("receipt", 18)} Volver a hacer el recibo</button>
@@ -1659,12 +1665,11 @@ function verPedido(pedidoId, alVolver = null) {
     </div>
     <button class="boton sec" data-p="cerrar">Cerrar</button>
     <button class="boton peligro" data-p="anular-todo">${icono("undo-2", 18)} Anular ${items.length > 1 ? "pedido completo" : "venta"} (devuelve el stock)</button>`);
-  if (v0.comprobante) {
-    E.db.leerComprobante(pedidoId).then((img) => {
-      const el = $("#p-comp"); if (!el) return;
+  for (const el of document.querySelectorAll("#modal-caja [data-comp]")) {
+    E.db.leerComprobante(el.dataset.comp).then((img) => {
+      if (!el.isConnected) return;
       el.innerHTML = img ? `<img src="${img}" alt="" data-p="comp-ver"><span>Tocá para verlo en grande</span>`
         : `<span class="meta">No se pudo cargar (¿sin internet?). Probá de nuevo con señal.</span>`;
-      if (img) el._img = img;
     });
   }
   const ids = items.map((i) => i.id);
@@ -1673,26 +1678,37 @@ function verPedido(pedidoId, alVolver = null) {
     const acc = b.dataset.p;
     if (acc === "cerrar") { cerrarModal(); return; }
     if (acc === "volver") { alVolver(); return; }
-    if (acc === "comp-ver") { verImagenGrande($("#p-comp")._img); return; }
+    if (acc === "comp-ver") { verImagenGrande(b.src); return; }
     if (acc === "pagar") { modalRegistrarPago(pe, volver); return; }
     if (acc === "recibo") { modalRecibo(pe, volver); return; }
     if (acc === "estado") { E.db.actualizarPedido(pedidoId, { tipo: "envio", envio: { ...e, estado: b.dataset.v } }); toast(ok(ESTADOS_ENVIO[b.dataset.v])); setTimeout(volver, 60); return; }
     if (acc === "editar-envio") { modalEditarEnvio(pe, volver); return; }
     if (acc === "copiar-envio") { copiarTexto(textoEnvio(pe), "Datos del envío copiados"); return; }
-    if (acc === "comp-agregar" || acc === "comp-cambiar") {
-      elegirComprobante((img) => { E.db.guardarComprobante(pedidoId, img, ids); toast(ok("Comprobante guardado")); setTimeout(volver, 80); });
+    if (acc === "comp-agregar") {
+      elegirComprobante((img) => {
+        // El primero usa el id del pedido (como siempre); los demás, uno propio para no pisarlo.
+        const nuevo = comps.length ? `${pedidoId}__${Date.now().toString(36)}` : pedidoId;
+        E.db.guardarComprobante(nuevo, img, ids, [...comps, nuevo]);
+        toast(ok(comps.length ? "Comprobante agregado" : "Comprobante guardado")); setTimeout(volver, 80);
+      });
+      return;
+    }
+    if (acc === "comp-cambiar") {
+      const cual = b.dataset.v;
+      elegirComprobante((img) => { E.db.guardarComprobante(cual, img, ids, comps); toast(ok("Comprobante guardado")); setTimeout(volver, 80); });
       return;
     }
     if (acc === "comp-quitar") {
-      if (await confirmar("¿Quitar el comprobante?", "Se borra la foto del comprobante. La venta queda igual.", "Quitar", true)) {
-        E.db.borrarComprobante(pedidoId, ids); toast("Comprobante quitado"); setTimeout(volver, 80);
+      const cual = b.dataset.v;
+      if (await confirmar("¿Quitar el comprobante?", `Se borra ${comps.length > 1 ? `el comprobante ${comps.indexOf(cual) + 1}. Los demás quedan` : "la foto del comprobante. La venta queda"} igual.`, "Quitar", true)) {
+        E.db.borrarComprobante(cual, ids, comps.filter((c) => c !== cual)); toast("Comprobante quitado"); setTimeout(volver, 80);
       } else volver();
       return;
     }
     if (acc === "anular-todo") {
       if (await confirmar("¿Anular?", `Se borra${items.length > 1 ? " el pedido completo" : " la venta"}${pe.pagado ? " (con sus pagos)" : ""} y vuelve${unidades(items) === 1 ? "" : "n"} ${plural(unidades(items), "camiseta")} al stock.`, "Anular", true)) {
         E.db.anularVentas(items); E.db.borrarPedido(pedidoId);
-        if (v0.comprobante) E.db.borrarComprobante(pedidoId, []);
+        for (const c of comps) E.db.borrarComprobante(c, []);
         toast("Anulado, el stock volvió");
         if (alVolver) setTimeout(alVolver, 80);
       } else volver();
@@ -2737,7 +2753,7 @@ async function exportarExcel(periodo) {
       "Costo unit.": costoDeVenta(v) || "", Ganancia: gananciaVenta(v) ?? "", "Medio de pago": v.medioPago,
       Cliente: v.cliente || "", Vendió: v.vendedor, Entrega: pe?.tipo === "envio" ? "Envío" : "En mano",
       "Estado envío": pe?.envio ? ESTADOS_ENVIO[pe.envio.estado] || "" : "", "Saldo del pedido": pe?.saldo || 0,
-      Comprobante: v.comprobante ? "Sí" : "",
+      Comprobante: !v.comprobante ? "" : v.comprobantes?.length > 1 ? `Sí (${v.comprobantes.length})` : "Sí",
     };
   });
   const hojaPagos = pagos.map((p) => ({ Fecha: f(p.ts), Hora: hr(p.ts), Pedido: p.pedido.id, Cliente: p.pedido.cliente, "Medio de pago": p.medio,

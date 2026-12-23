@@ -179,20 +179,20 @@ export function crearDbFirebase(config) {
     },
 
     // Comprobantes: colección aparte, se descargan solo cuando alguien los abre
-    guardarComprobante(pedidoId, imagen, idsVentas) {
+    guardarComprobante(compId, imagen, idsVentas, lista) {   // lista: ids de todas las fotos de la venta
       const b = writeBatch(db);
-      b.set(doc(db, "comprobantes", pedidoId), { imagen, ts: Date.now() });
-      for (const id of idsVentas) b.update(doc(col.ventas, id), { comprobante: true });
+      b.set(doc(db, "comprobantes", compId), { imagen, ts: Date.now() });
+      for (const id of idsVentas) b.update(doc(col.ventas, id), { comprobante: true, comprobantes: lista });
       enviar(b.commit());
     },
-    async leerComprobante(pedidoId) {
-      try { const d = await getDoc(doc(db, "comprobantes", pedidoId)); return d.exists() ? d.data().imagen : null; }
+    async leerComprobante(compId) {
+      try { const d = await getDoc(doc(db, "comprobantes", compId)); return d.exists() ? d.data().imagen : null; }
       catch (e) { console.warn(e); return null; }
     },
-    borrarComprobante(pedidoId, idsVentas) {
+    borrarComprobante(compId, idsVentas, lista = []) {
       const b = writeBatch(db);
-      b.delete(doc(db, "comprobantes", pedidoId));
-      for (const id of idsVentas) b.update(doc(col.ventas, id), { comprobante: false });
+      b.delete(doc(db, "comprobantes", compId));
+      for (const id of idsVentas) b.update(doc(col.ventas, id), { comprobante: lista.length > 0, comprobantes: lista });
       enviar(b.commit());
     },
   };
