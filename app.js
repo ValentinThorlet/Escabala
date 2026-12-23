@@ -2225,13 +2225,17 @@ function vistaCostos() {
 
   let h = cab + (incompletos.length ? `<button class="aviso-costo" data-acc="s-costos-cargar">${icono("info", 18)}<span><b>${incompletos.length === 1 ? "Falta el costo de 1 modelo" : `Faltan los costos de ${incompletos.length} modelos`}.</b> Los totales están incompletos hasta que los carguen.</span></button>` : "") + `
     <div class="paneles">
-      <section class="panel"><h3>Todo lo cargado: ${plural(T("cargadas"), "camiseta")}</h3>
-        <div class="cuadros">${cuadro("costo", "Precio de costo", hayCosto ? plata(costo) : "—", "Lo que pagaron por todas")}${cuadro("ideal", "Venta ideal", plata(idealTodo), "Al precio con el que las subieron")}</div>
-        ${hayCosto ? res("Ganancia ideal", sumaDe(F.filter((f) => !f.incompleto), "ideal") + sumaDe(F.filter((f) => !f.incompleto), "valeQuedan") - sumaDe(F.filter((f) => !f.incompleto), "costo")) : ""}
+      <section class="panel completo"><h3>Todo lo cargado: ${plural(T("cargadas"), "camiseta")}</h3>
+        <div class="cuadros">${cuadro("costo", "Precio de costo", hayCosto ? plata(costo) : "—", "Lo que pagaron por todas")}${cuadro("ideal", "Venta ideal", plata(idealTodo), "Al precio con el que las subieron")}
+        ${hayCosto ? res("Ganancia ideal", sumaDe(F.filter((f) => !f.incompleto), "ideal") + sumaDe(F.filter((f) => !f.incompleto), "valeQuedan") - sumaDe(F.filter((f) => !f.incompleto), "costo")) : ""}</div>
       </section>
-      <section class="panel"><h3>Lo que ya vendieron: ${plural(T("vendidas"), "camiseta")}</h3>
-        <div class="cuadros">${cuadro("costoV", "Precio de costo", T("vendidas") && !T("costoVendidas") ? "—" : plata(T("costoVendidas")), "Lo que pagaron por esas")}${cuadro("real", "Venta real", plata(r.vendido), "Con descuentos y pérdidas")}</div>
-        ${T("costoVendidas") ? res("Ganancia real", ganReal, dif < 0 ? `. Vendieron ${plata(-dif)} por debajo del ideal.` : dif > 0 ? `. Vendieron ${plata(dif)} por encima del ideal.` : ". Todo al precio ideal.") : ""}
+      <section class="panel completo"><h3>En stock ahora: ${plural(T("quedan"), "camiseta")}</h3>
+        <div class="cuadros">${cuadro("costoS", "Precio de costo", T("quedan") && !T("costoQuedan") ? "—" : plata(T("costoQuedan")), "Lo que pagaron por las que quedan")}${cuadro("idealS", "Venta ideal", plata(T("valeQuedan")), "Si las venden al precio de lista")}
+        ${T("costoQuedan") ? res("Ganancia si las venden así", porGanar) : T("quedan") ? "" : `<div class="cg-dif nada">No queda stock.</div>`}</div>
+      </section>
+      <section class="panel completo"><h3>Lo que ya vendieron: ${plural(T("vendidas"), "camiseta")}</h3>
+        <div class="cuadros">${cuadro("costoV", "Precio de costo", T("vendidas") && !T("costoVendidas") ? "—" : plata(T("costoVendidas")), "Lo que pagaron por esas")}${cuadro("real", "Venta real", plata(r.vendido), "Con descuentos y pérdidas")}
+        ${T("costoVendidas") ? res("Ganancia real", ganReal, dif < 0 ? `. Vendieron ${plata(-dif)} por debajo del ideal.` : dif > 0 ? `. Vendieron ${plata(dif)} por encima del ideal.` : ". Todo al precio ideal.") : ""}</div>
       </section>
       <section class="panel"><h3>Cuánto recuperaron</h3>
         ${hayCosto ? `<div class="meta-num">${pct}% <small>de ${plata(costo)}</small></div>
@@ -2263,6 +2267,7 @@ function vistaCostos() {
 }
 
 // Detalle de cada cuadro
+const tallesTexto = (p) => TALLES.filter((t) => (p?.stock?.[t] || 0) > 0).map((t) => `${t}${p.stock[t] > 1 ? ` (${p.stock[t]})` : ""}`).join(", ");
 function modalCuadro(q) {
   const F = cuentasPorModelo(), volver = () => modalCuadro(q);
   const lin = (t, v, cl = "") => `<div class="fila linea"><span>${t}</span><b ${cl ? `style="color:var(--${cl})"` : ""}>${v}</b></div>`;
@@ -2272,15 +2277,17 @@ function modalCuadro(q) {
       [["Costo de las vendidas", "costoVendidas"], ["Costo de las que quedan", "costoQuedan"]]],
     ideal: ["Venta ideal", "Si todas se vendieran al precio con el que las subieron, sin descuentos.", "idealTodo", (f) => `${plural(f.cargadas, "camiseta")}${f.p?.precio ? ` · precio ${plata(f.p.precio)}` : ""}`,
       [["Las que ya vendieron, a precio ideal", "ideal"], ["Las que quedan, a precio ideal", "valeQuedan"]]],
+    costoS: ["Costo del stock", "Lo que pagaron por las camisetas que tienen ahora. Baja sola con cada venta.", "costoQuedan", (f) => `${plural(f.quedan, "camiseta")}${f.p?.costo ? ` × ${plata(f.p.costo)}` : ""} · ${tallesTexto(f.p)}`, []],
+    idealS: ["Venta ideal del stock", "Si venden lo que tienen ahora al precio de lista. Baja sola con cada venta.", "valeQuedan", (f) => `${plural(f.quedan, "camiseta")} × ${plata(f.p?.precio || 0)} · ${tallesTexto(f.p)}`, []],
     costoV: ["Costo de lo vendido", "Lo que pagaron por las camisetas que ya vendieron.", "costoVendidas", (f) => `${plural(f.vendidas, "vendida")}`, []],
   }[q];
   for (const f of F) f.idealTodo = f.ideal + f.valeQuedan;
-  const L = F.filter((f) => q !== "costoV" || f.vendidas).sort((a, b) => b[D[2]] - a[D[2]]), falta = (f) => (q === "costo" ? f.incompleto : q === "costoV" ? f.sinCosto > 0 : false);
+  const L = F.filter((f) => (q === "costoV" ? f.vendidas : q === "costoS" || q === "idealS" ? f.quedan : true)).sort((a, b) => b[D[2]] - a[D[2]]), falta = (f) => (q === "costo" ? f.incompleto : q === "costoV" ? f.sinCosto > 0 : q === "costoS" ? f.faltaCosto : false);
   abrirModal(`<h2>${D[0]}</h2><p class="sub">${D[1]}</p><div class="meta-num" style="margin-bottom:8px">${plata(sumaDe(L, D[2]))}</div>
     ${D[4].map(([t, k]) => lin(t, plata(sumaDe(F, k)))).join("")}
-    <h3>Por modelo</h3>${L.map((f) => `<button class="renglon" data-cm="modelo" data-v="${esc(f.id)}">${f.p?.foto ? `<img class="miniatura chica" src="${f.p.foto}" alt="">` : insignia(f.equipo, 38)}<span class="rg-txt"><b>${esc(f.titulo)}</b><small>${esc(f.version || "")} · ${D[3](f)}</small></span><span class="rg-num ${falta(f) ? "falta" : ""}">${falta(f) ? (f[D[2]] ? plata(f[D[2]]) + "*" : "Falta costo") : plata(f[D[2]])}</span></button>`).join("") || `<div class="meta">Todavía no hay ventas.</div>`}
+    <h3>Por modelo</h3>${L.map((f) => `<button class="renglon" data-cm="modelo" data-v="${esc(f.id)}">${f.p?.foto ? `<img class="miniatura chica" src="${f.p.foto}" alt="">` : insignia(f.equipo, 38)}<span class="rg-txt"><b>${esc(f.titulo)}</b><small>${esc(f.version || "")} · ${D[3](f)}</small></span><span class="rg-num ${falta(f) ? "falta" : ""}">${falta(f) ? (f[D[2]] ? plata(f[D[2]]) + "*" : "Falta costo") : plata(f[D[2]])}</span></button>`).join("") || `<div class="meta">${q === "costoV" ? "Todavía no hay ventas." : "No hay camisetas."}</div>`}
     ${L.some((f) => falta(f) && f[D[2]]) ? `<p class="meta" style="margin-top:8px">* Le falta el costo a algunas camisetas.</p>` : ""}
-    ${q === "ideal" ? "" : `<button class="boton sec" data-cm="cargar" style="margin-top:14px">${icono("pencil", 18)} Cargar costos y precios</button>`}`);
+    ${q === "ideal" || q === "idealS" ? "" : `<button class="boton sec" data-cm="cargar" style="margin-top:14px">${icono("pencil", 18)} Cargar costos y precios</button>`}`);
   $("#modal-caja").onclick = (ev) => {
     const b = ev.target.closest("[data-cm]"); if (!b) return;
     if (b.dataset.cm === "cargar") modalCostos(); else modalCuentaModelo(b.dataset.v, volver);
