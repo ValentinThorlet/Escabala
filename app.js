@@ -392,7 +392,7 @@ function verImagenGrande(src, titulo = "Comprobante") {
 }
 const necesitaComprobante = (v) => v.medioPago !== "Pendiente";          // todas las ventas cobradas llevan comprobante
 const esEfectivo = (v) => v.medioPago === "Efectivo";
-const tieneComprobante = (v) => !!(v.comprobante || v.recibo);           // en efectivo cuenta el recibo hecho desde la app
+const tieneComprobante = (v) => !!(v.comprobante || (v.recibo && esEfectivo(v)));           // en efectivo cuenta el recibo hecho desde la app
 const marcaComprobante = (v0, pagado) => tieneComprobante(v0)
   ? `<span class="marca listo">${icono("file-check", 13)} ${v0.comprobante ? "Comprobante cargado" : "Recibo hecho"}</span>`
   : necesitaComprobante(v0) && pagado > 0 ? `<span class="marca falta">${icono("file-x", 13)} Falta comprobante</span>` : "";
@@ -1626,7 +1626,7 @@ function verPedido(pedidoId, alVolver = null) {
         ? `<div class="aviso" style="margin-top:10px;background:var(--alerta-fondo);border-color:var(--alerta-borde);color:var(--alerta)">${icono("triangle-alert", 18)} Falta cobrar <b>&nbsp;${plata(pe.saldo)}</b></div>
            <button class="boton" data-p="pagar">${icono("banknote", 20)} Registrar pago</button>`
         : `<p class="meta" style="margin:8px 0 0;color:var(--acento)">${icono("circle-check", 14)} Pagado completo</p>`}
-      ${pe.pagado > 0 && !esEfectivo(v0) ? `<button class="boton sec" data-p="recibo" style="margin-top:10px">${icono("receipt", 18)} Hacer recibo para WhatsApp</button>` : ""}
+      ${pe.pagado > 0 && (!esEfectivo(v0) || v0.comprobante) ? `<button class="boton sec" data-p="recibo" style="margin-top:10px">${icono("receipt", 18)} Hacer recibo para WhatsApp</button>` : ""}
     </div>
 
     <div class="paso"><div class="paso-t">Envío</div>
@@ -1649,9 +1649,10 @@ function verPedido(pedidoId, alVolver = null) {
         ? `<div class="comp-mini" id="p-comp"><div class="comp-cargando">${icono("refresh-cw", 18)}</div><span>Cargando…</span></div>
            <div class="botones-fila"><button class="boton sec chico" data-p="comp-cambiar">${icono("paperclip", 16)} Cambiar</button>
            <button class="boton peligro chico" data-p="comp-quitar" style="margin-top:0">${icono("trash-2", 16)} Quitar</button></div>`
-        : v0.recibo
-          ? `<p class="meta" style="margin:0 0 8px;color:var(--exito)">${icono("file-check", 14)} Recibo hecho y enviado</p>
-             <button class="boton sec" data-p="recibo">${icono("receipt", 18)} Volver a hacer el recibo</button>`
+        : v0.recibo && esEfectivo(v0)
+          ? `<p class="meta" style="margin:0 0 8px;color:var(--exito)">${icono("file-check", 14)} Recibo hecho</p>
+             <button class="boton sec" data-p="recibo">${icono("receipt", 18)} Volver a hacer el recibo</button>
+             <button class="boton sec" data-p="comp-agregar">${icono("paperclip", 18)} Adjuntar foto de comprobante</button>`
           : `${necesitaComprobante(v0) && pe.pagado > 0 ? `<p class="meta" style="margin:0 0 8px;color:var(--alerta)">${icono("file-x", 14)} Falta el comprobante de esta venta</p>` : ""}
            ${esEfectivo(v0) ? `<button class="boton" data-p="recibo">${icono("receipt", 18)} Hacer recibo para WhatsApp</button>` : ""}
            <button class="boton sec" data-p="comp-agregar">${icono("paperclip", 18)} Adjuntar ${esEfectivo(v0) ? "foto de comprobante" : "comprobante"}</button>`}
