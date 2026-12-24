@@ -771,3 +771,11 @@ button.kpi { text-align: left; width: 100%; font-size: inherit; display: flex; f
   .cg-dif b:first-of-type { display: inline; font-size: 18px; }
 }
 @media (min-width: 900px) and (max-width: 1080px) { .cuadro .v { font-size: 21px; } }
+
+/* Costo de cada camiseta en Stock y en Costos y ganancias */
+.tarjeta-prod .precio { text-align: right; }
+.precio small { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: var(--suave); }
+.precio small.falta { color: var(--alerta); }
+.cg-mod small.cu b { font-size: inherit; font-weight: 600; color: var(--texto); }
+@media (min-width: 900px) { .tarjeta-prod .tp-cuerpo { grid-template-columns: minmax(0, 1fr) auto 90px 112px; } }
+@media (min-width: 900px) and (max-width: 1080px) { .tarjeta-prod .tp-cuerpo { grid-template-columns: minmax(0, 1fr) auto 108px; } }

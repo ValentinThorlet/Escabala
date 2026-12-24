@@ -516,7 +516,7 @@ function tarjetaProducto(p, accion, apagado = false, usarLibre = false) {
     ${p.foto ? `<img class="miniatura" src="${p.foto}" alt="">` : ""}
     <div class="tp-cuerpo">
       <div class="fila"><div><div class="nombre">${esc(p.titulo || p.modelo)}</div><div class="version">${esc(p.titulo ? `${p.modelo} · ${p.version}` : p.version)}</div></div>
-        <div class="precio">${plata(p.precio)}</div></div>
+        <div class="precio">${plata(p.precio)}${accion === "s-editar" ? (p.costo > 0 ? `<small>Costo ${plata(p.costo)}</small>` : `<small class="falta">Falta costo</small>`) : ""}</div></div>
       <div class="talles">
         ${TALLES.map((t) => {
           const n = usarLibre ? libre(p, t) : p.stock?.[t] || 0;
@@ -2275,7 +2275,7 @@ function vistaCostos() {
     const L = F.filter((f) => f.equipo === eq);
     h += `<section class="grupo-equipo cg"><div class="cg-eq">${insignia(eq, 30)}<b>${esc(eq)}</b><span>Costó ${plata(sumaDe(L, "costo"))} · Ganancia ${plata(sumaDe(L, "ganancia"))}</span></div>
       <div class="cg-fila cab" aria-hidden="true"><span>Modelo</span><span class="n">Cargadas</span><span class="n">Vendidas</span><span class="n">Quedan</span><span class="n">Costo total</span><span class="n">Vendido</span><span class="n">Ganancia</span></div>
-      ${L.map((f) => `<button class="tarjeta cg-fila" data-acc="co-ver" data-v="${esc(f.id)}"><span class="cg-mod">${f.p?.foto ? `<img class="miniatura chica" src="${f.p.foto}" alt="">` : insignia(eq, 38)}<span><b>${esc(f.titulo)}</b><small>${esc(f.version || "")}</small></span></span>
+      ${L.map((f) => `<button class="tarjeta cg-fila" data-acc="co-ver" data-v="${esc(f.id)}"><span class="cg-mod">${f.p?.foto ? `<img class="miniatura chica" src="${f.p.foto}" alt="">` : insignia(eq, 38)}<span><b>${esc(f.titulo)}</b><small>${esc(f.version || "")}</small>${f.p?.costo > 0 ? `<small class="cu">Costo por camiseta: <b>${plata(f.p.costo)}</b></small>` : ""}</span></span>
         <span class="n" data-l="Cargadas">${f.cargadas}</span><span class="n" data-l="Vendidas">${f.vendidas}</span><span class="n" data-l="Quedan">${f.quedan}</span>
         <span class="n" data-l="Costo total">${f.costo ? plata(f.costo) : "—"}${f.incompleto ? `<small class="falta">Falta costo</small>` : ""}</span><span class="n" data-l="Vendido">${f.vendido ? plata(f.vendido) : "—"}</span>
         <span class="n ${!f.costoVendidas ? "" : f.ganancia < 0 ? "gan neg" : "gan"}" data-l="Ganancia">${f.costoVendidas ? plata(f.ganancia) : "—"}</span></button>`).join("")}</section>`;
